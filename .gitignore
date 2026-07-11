@@ -1,0 +1,19 @@
+# Rust
+/target
+**/target
+Cargo.lock.bak
+
+# Go (locus-gateway lives in its own module)
+locus-gateway/bin/
+locus-gateway/vendor/
+
+# Editor / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Local dev secrets / env
+.env
+.env.local
+*.pem

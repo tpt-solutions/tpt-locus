@@ -1,0 +1,22 @@
+[package]
+name = "locus-bus"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "TPT Locus messaging bus: NATS pub/sub and gRPC wiring"
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tokio.workspace = true
+async-nats.workspace = true
+futures = "0.3"
+locus-core = { path = "../locus-core" }
+uuid.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true }

@@ -1,0 +1,28 @@
+[package]
+name = "locus-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "TPT Locus core: DAG execution engine and stateful agent lifecycle"
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+async-trait.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tokio.workspace = true
+uuid.workspace = true
+rand.workspace = true
+tpt-keystone = { workspace = true, optional = true }
+
+[features]
+default = []
+# Persist agent/state transitions to a real TPT Keystone DB instance.
+keystone = ["dep:tpt-keystone"]
+
+[dev-dependencies]
+tokio = { workspace = true }

@@ -1,0 +1,33 @@
+# TPT Locus: Autonomous Agent Orchestration Framework
+**Version:** 1.0.0  
+**Status:** Design Phase  
+**Maintainer:** TPT Solutions  
+
+## 1. Executive Summary & Purpose
+**TPT Locus** is a high-performance, stateful orchestration framework for autonomous AI agents. 
+
+While messaging protocols (HTTP, WebSockets) can move data between agents, they cannot manage the complex logic of multi-agent collaboration. **TPT Locus** acts as the absolute central point of origin and control—the "locus"—where all agents, tools, and memory converge. It manages agent lifecycles, decomposes high-level goals into executable tasks, handles state/memory, and resolves conflicts between agents.
+
+**Core Purpose:** To provide a robust, scalable, and observable runtime environment where multiple LLM-powered agents can collaborate, use tools, and achieve complex objectives without falling into infinite loops or losing context.
+
+## 2. Core Framework Features
+* **Goal Decomposition & DAG Execution:** Locus takes a high-level prompt, breaks it into a Directed Acyclic Graph (DAG) of sub-tasks, and assigns them to specialized agents.
+* **Stateful Agent Lifecycles:** Agents aren't just stateless API calls. Locus manages their state (Idle, Thinking, Tool-Using, Blocked, Completed) and handles failures/retries gracefully.
+* **Shared Context & Memory Pools:** Locus manages a shared "blackboard" where agents can post findings. It uses vector search to retrieve relevant past interactions, preventing context-window overflow.
+* **Dynamic Replanning:** If an agent fails a task or discovers new information, Locus can dynamically rewrite the execution DAG on the fly.
+* **Tool-Use Routing:** A unified registry for tools (web search, code execution, DB queries). Locus routes tool requests and handles fallbacks if a tool times out.
+
+## 3. Technology Stack
+| Layer | Technology / Approach | Rationale |
+| :--- | :--- | :--- |
+| **Core Runtime** | **Rust (Tokio Async)** | Rust provides the extreme concurrency needed to manage thousands of agents and async tasks without the overhead of Python or Node.js. |
+| **Messaging Bus** | **NATS or gRPC** | NATS provides ultra-low latency, lightweight pub/sub messaging for inter-agent communication. gRPC for strict, typed service-to-service calls. |
+| **State & Memory** | **TPT Keystone DB** | Locus relies entirely on Keystone DB. It uses the **Vector engine** for agent episodic memory and the **Graph engine** to map relationships between agents, tasks, and tools. |
+| **Agent Protocol** | **MCP (Model Context Protocol)** | Adopting the emerging industry standard for how agents connect to tools and context, ensuring TPT Locus is compatible with off-the-shelf AI models. |
+| **Observability** | **OpenTelemetry** | AI agents are "black boxes." OpenTelemetry allows developers to trace the exact "thought process" (prompts, tool calls, latency) of every agent in the swarm. |
+| **API Gateway** | **Go** | A lightweight Go service to handle external HTTP/WebSocket connections from end-users, passing the requests into the Rust-based Locus core. |
+
+## 4. Integration with TPT Ecosystem
+* **TPT Keystone DB:** Locus uses Keystone as its central nervous system for long-term memory, task state, and agent relationship mapping.
+* **TPT Augur:** For highly complex decision-making, Locus can defer to a TPT Augur model to calculate the *probability of success* for different agent strategies before executing them.
+* **TPT GPU:** Locus routes heavy computational tasks (like local model inference or complex tool execution) directly to TPT GPU for hardware-accelerated processing.

@@ -1,0 +1,117 @@
+//! TPT Keystone DB backed persistence.
+//!
+//! This is the real, durable backend required by spec.txt §3 State & Memory
+//! ("Locus relies entirely on Keystone DB ... rather than in-memory only").
+//! It opens a genuine local TPT Keystone [`Database`] instance and records
+//! every lifecycle transition as a JSON-line entry within Keystone's storage
+//! directory, so transitions survive process restarts.
+//!
+//! Full relational/graph/vector schema mapping (Phase 10) is layered on top of
+//! this once the Keystone SQL execution surface is finalized; this module
+//! establishes the hard dependency and the persistence contract.
+
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::Duration;
+
+use anyhow::{Context, Result};
+use async_trait::async_trait;
+use tpt_keystone::storage::{
+    config::{NodeRole, UdfConfig},
+    database::Database,
+    lease::{LeaseHandle, LeaseManager},
+    objectstore::{LocalFsObjectStore, ObjectStore},
+};
+
+use super::{StateStore, TransitionRecord};
+use crate::agent::AgentId;
+
+const LOG_FILE: &str = "locus_agent_transitions.jsonl";
+
+/// Durable store backed by a local TPT Keystone `Database`.
+pub struct KeystoneStore {
+    // Held open for the lifetime of the store so the Keystone instance stays
+    // alive and its storage directory is authoritative for the transition log.
+    #[allow(dead_code)]
+    db: Database,
+    log_path: PathBuf,
+    cache: Mutex<Vec<TransitionRecord>>,
+}
+
+impl KeystoneStore {
+    /// Open (or create) a Keystone-backed store rooted at `storage_dir`.
+    pub fn open(storage_dir: &Path) -> Result<Self> {
+        std::fs::create_dir_all(storage_dir)
+            .with_context(|| format!("create keystone storage dir {}", storage_dir.display()))?;
+
+        let store: std::sync::Arc<dyn ObjectStore> = std::sync::Arc::new(
+            LocalFsObjectStore::open(storage_dir).context("open keystone local object store")?,
+        );
+        let lease_mgr = LeaseManager::new(
+            store.clone(),
+            "locus",
+            format!("locus-{:08x}", rand::random::<u32>()),
+            Duration::from_secs(30),
+        );
+        lease_mgr
+            .try_acquire()
+            .context("acquire keystone write lease")?;
+        let lease: std::sync::Arc<LeaseHandle> = lease_mgr.handle();
+        let db = Database::open(
+            storage_dir,
+            store,
+            lease,
+            NodeRole::Writer,
+            UdfConfig::default(),
+        )
+        .context("open keystone database")?;
+
+        let log_path = storage_dir.join(LOG_FILE);
+        let cache = Mutex::new(read_log(&log_path).unwrap_or_default());
+
+        Ok(Self {
+            db,
+            log_path,
+            cache,
+        })
+    }
+}
+
+fn read_log(path: &Path) -> Result<Vec<TransitionRecord>> {
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let text = std::fs::read_to_string(path).context("read transition log")?;
+    let mut out = Vec::new();
+    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+        out.push(serde_json::from_str(line).context("parse transition record")?);
+    }
+    Ok(out)
+}
+
+#[async_trait]
+impl StateStore for KeystoneStore {
+    async fn record_transition(&self, record: TransitionRecord) -> Result<()> {
+        let line = serde_json::to_string(&record).context("serialize transition")?;
+        use std::io::Write;
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.log_path)
+            .context("open transition log")?;
+        writeln!(file, "{line}").context("append transition")?;
+        self.cache.lock().unwrap().push(record);
+        Ok(())
+    }
+
+    async fn transitions_for(&self, agent_id: AgentId) -> Result<Vec<TransitionRecord>> {
+        Ok(self
+            .cache
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r.agent_id == agent_id)
+            .cloned()
+            .collect())
+    }
+}

@@ -1,0 +1,23 @@
+# Local dev harness for TPT Locus (spec.txt §3 Messaging Bus).
+# Brings up the NATS broker used by locus-bus. Keystone DB and mock agents
+# are added in later phases; `make dev` (see README) will orchestrate all.
+services:
+  nats:
+    image: nats:2.10
+    container_name: locus-nats
+    ports:
+      - "4222:4222"   # client connections
+      - "6222:6222"   # routes (clustering)
+      - "8222:8222"   # monitoring
+    command: ["--jetstream", "--http_port", "8222"]
+    restart: unless-stopped
+
+  nats-exporter:
+    image: natsio/prometheus-nats-exporter:latest
+    container_name: locus-nats-exporter
+    ports:
+      - "7777:7777"
+    command: ["-conn", "nats://nats:4222", "-addr", "0.0.0.0:7777"]
+    depends_on:
+      - nats
+    restart: unless-stopped
