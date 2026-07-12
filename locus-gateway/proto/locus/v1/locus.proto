@@ -1,0 +1,102 @@
+syntax = "proto3";
+
+// Strict typed service-to-service calls, complementing the NATS pub/sub
+// wiring in `locus-bus::subject` (spec.txt §3 Messaging Bus). NATS remains
+// the fan-out transport for task/status/result events; gRPC is used where a
+// caller needs a synchronous, typed request/response contract — submitting a
+// task and controlling an agent's lifecycle.
+//
+// This is the gateway-side copy of `locus-bus/proto/locus.proto`. The Rust
+// core and the Go gateway share this contract; keep the two files in sync.
+package locus.v1;
+
+option go_package = "locus-gateway/internal/locuspb";
+
+// Mirrors `locus_core::agent::AgentState`. Keep in sync with
+// `locus-core/src/agent/state.rs`.
+enum AgentState {
+  AGENT_STATE_UNSPECIFIED = 0;
+  AGENT_STATE_IDLE = 1;
+  AGENT_STATE_THINKING = 2;
+  AGENT_STATE_TOOL_USING = 3;
+  AGENT_STATE_BLOCKED = 4;
+  AGENT_STATE_COMPLETED = 5;
+  AGENT_STATE_FAILED = 6;
+}
+
+// -- Task submission ---------------------------------------------------
+
+service TaskService {
+  // Submit a task to be assigned to a capable, available agent. The
+  // orchestrator publishes the resulting assignment onto the bus
+  // (`subject::task_assigned`); this call returns once the assignment has
+  // been made (or fails if no capable agent is available).
+  rpc SubmitTask(SubmitTaskRequest) returns (SubmitTaskResponse);
+
+  // Query the last known status of a previously submitted task.
+  rpc GetTaskStatus(GetTaskStatusRequest) returns (GetTaskStatusResponse);
+}
+
+message SubmitTaskRequest {
+  // Capability required to execute this task (matched against
+  // `AgentInfo::capabilities`).
+  string capability = 1;
+  // Human-readable goal/description passed to the assigned agent.
+  string goal = 2;
+  // Opaque JSON-encoded task payload.
+  string payload_json = 3;
+}
+
+message SubmitTaskResponse {
+  string task_id = 1;
+  string agent_id = 2;
+}
+
+message GetTaskStatusRequest {
+  string task_id = 1;
+}
+
+message GetTaskStatusResponse {
+  string task_id = 1;
+  string agent_id = 2;
+  AgentState state = 3;
+  optional string detail = 4;
+}
+
+// -- Agent control ------------------------------------------------------
+
+service AgentControlService {
+  // Register a new agent with the orchestrator's registry.
+  rpc RegisterAgent(RegisterAgentRequest) returns (RegisterAgentResponse);
+
+  // Remove an agent from the registry (e.g. on graceful shutdown).
+  rpc DeregisterAgent(DeregisterAgentRequest) returns (DeregisterAgentResponse);
+
+  // Drive the agent lifecycle FSM (`locus_core::agent::can_transition`).
+  // Rejected with an error if the transition is illegal.
+  rpc TransitionState(TransitionStateRequest) returns (TransitionStateResponse);
+}
+
+message RegisterAgentRequest {
+  string name = 1;
+  repeated string capabilities = 2;
+}
+
+message RegisterAgentResponse {
+  string agent_id = 1;
+}
+
+message DeregisterAgentRequest {
+  string agent_id = 1;
+}
+
+message DeregisterAgentResponse {}
+
+message TransitionStateRequest {
+  string agent_id = 1;
+  AgentState to = 2;
+}
+
+message TransitionStateResponse {
+  AgentState state = 1;
+}

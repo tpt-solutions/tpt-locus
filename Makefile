@@ -4,7 +4,7 @@
 # capability, assigns task waves, and reports live DAG state. `dashboard`
 # renders per-agent throughput/latency while a goal runs in another terminal.
 
-.PHONY: dev up down build test check fmt clippy demo keystone harness run-goal dashboard
+.PHONY: dev up down build test check fmt clippy demo keystone harness run-goal dashboard gateway gateway-test
 
 up:
 	docker compose up -d
@@ -48,6 +48,16 @@ dashboard: up
 
 keystone:
 	cargo build -p locus-core --features keystone
+
+# --- Phase 9: Go API gateway --------------------------------------------
+
+# Build the Go gateway module.
+gateway:
+	cd locus-gateway && go build ./...
+
+# Run the gateway test suite (incl. the concurrent-WebSocket load test).
+gateway-test:
+	cd locus-gateway && go test ./...
 
 # One command: broker up + real multi-agent goal execution.
 dev: harness

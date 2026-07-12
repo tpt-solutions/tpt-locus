@@ -21,7 +21,9 @@ use locus_core::blackboard::Blackboard;
 use locus_core::blackboard::Finding;
 use locus_core::dag::replan::{ReplanEvent, ReplanTrigger};
 use locus_core::persistence::audit::AuditSink;
+use locus_core::persistence::graph::RelationshipGraph;
 use locus_core::persistence::keystone::KeystoneStore;
+use locus_core::persistence::relational::{AgentRow, RelationalStore, TaskRow};
 use locus_core::persistence::{StateStore, TransitionRecord};
 use tempfile::TempDir;
 
@@ -107,4 +109,80 @@ fn keystone_unavailable_storage_path_is_an_error() {
 
     let result = KeystoneStore::open(&bad);
     assert!(result.is_err(), "opening Keystone under a file must fail");
+}
+
+#[tokio::test]
+async fn keystone_relational_schema_persists() {
+    // Phase 10: the relational schema lives inside the same durable Keystone
+    // storage directory, so agents/tasks/tool-calls survive restarts too.
+    let dir = TempDir::new().unwrap();
+    let store = KeystoneStore::open(dir.path()).unwrap();
+    let rel = store.relational();
+
+    rel.register_agent("agent-1", "researcher", &["web_search".into()])
+        .unwrap();
+    rel.create_task("task-1", "agent-1", "find facts", "Idle")
+        .unwrap();
+    rel.record_tool_call("call-1", "task-1", "agent-1", "web_search", true)
+        .unwrap();
+    rel.set_task_state("task-1", "Completed").unwrap();
+
+    // Reopen from the same storage directory — data must still be there.
+    drop(store);
+    let reopened = KeystoneStore::open(dir.path()).unwrap();
+    let rel = reopened.relational();
+
+    let agent: AgentRow = rel.agent("agent-1").expect("agent persisted");
+    assert_eq!(agent.name, "researcher");
+    let task: TaskRow = rel.task("task-1").expect("task persisted");
+    assert_eq!(task.state, "Completed");
+    assert_eq!(rel.tasks_for_agent("agent-1").len(), 1);
+    assert_eq!(rel.tool_success_rate("web_search"), Some(1.0));
+}
+
+#[tokio::test]
+async fn keystone_graph_mapping_queries() {
+    // Phase 10: graph engine mapping over the relational schema.
+    let dir = TempDir::new().unwrap();
+    let store = KeystoneStore::open(dir.path()).unwrap();
+    let rel = store.relational();
+
+    rel.register_agent("a1", "coder", &[]).unwrap();
+    rel.register_agent("a2", "researcher", &[]).unwrap();
+    rel.create_task("t1", "a1", "code", "Idle").unwrap();
+    rel.create_task("t2", "a2", "research", "Idle").unwrap();
+    rel.record_tool_call("c1", "t1", "a1", "code_exec", true)
+        .unwrap();
+    rel.record_tool_call("c2", "t2", "a2", "web_search", true)
+        .unwrap();
+
+    let graph = RelationshipGraph::from_relational(rel);
+
+    let code_agents: Vec<String> = graph
+        .agents_using_tool("code_exec")
+        .into_iter()
+        .map(|n| n.id)
+        .collect();
+    assert_eq!(code_agents, vec!["a1".to_string()]);
+
+    let a1_tools: Vec<String> = graph
+        .tools_for_agent("a1")
+        .into_iter()
+        .map(|n| n.id)
+        .collect();
+    assert_eq!(a1_tools, vec!["code_exec".to_string()]);
+
+    // a1 -> t1 -> code_exec is reachable.
+    let path = graph.path_between(
+        &locus_core::persistence::graph::Node::new(
+            locus_core::persistence::graph::NodeKind::Agent,
+            "a1",
+        ),
+        &locus_core::persistence::graph::Node::new(
+            locus_core::persistence::graph::NodeKind::Tool,
+            "code_exec",
+        ),
+    );
+    assert!(path.is_some());
+    assert_eq!(path.unwrap().len(), 3);
 }

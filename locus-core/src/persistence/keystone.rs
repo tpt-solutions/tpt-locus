@@ -23,6 +23,7 @@ use tpt_keystone::storage::{
     objectstore::{LocalFsObjectStore, ObjectStore},
 };
 
+use super::relational::RelationalStore;
 use super::{audit, StateStore, TransitionRecord};
 use crate::agent::AgentId;
 
@@ -40,6 +41,9 @@ pub struct KeystoneStore {
     // Separate log + cache for replanning audit events (Phase 4).
     replan_log_path: PathBuf,
     replan_cache: Mutex<Vec<crate::dag::replan::ReplanEvent>>,
+    /// Relational schema (Phase 10) — agents/tasks/tool-calls as first-class
+    /// entities, living in the same durable storage directory.
+    relational: RelationalStore,
 }
 
 impl KeystoneStore {
@@ -80,13 +84,24 @@ impl KeystoneStore {
             .unwrap_or_default(),
         );
 
+        let relational = RelationalStore::open(storage_dir)
+            .context("open relational schema in keystone storage dir")?;
+
         Ok(Self {
             db,
             log_path,
             cache,
             replan_log_path,
             replan_cache,
+            relational,
         })
+    }
+
+    /// Borrow the relational schema living inside this Keystone store
+    /// (Phase 10). Agents/tasks/tool-calls written here are persisted in the
+    /// same durable storage directory as the transition and replan logs.
+    pub fn relational(&self) -> &RelationalStore {
+        &self.relational
     }
 }
 

@@ -135,10 +135,12 @@ interface.
       over stdio via `locus_mcp::serve_stdio`)
 - [x] Conformance tests against the published MCP spec (`locus-mcp/tests/conformance.rs`:
       JSON-RPC 2.0 envelope + standard MCP/JSON-RPC error codes)
-- [ ] Compatibility smoke test against at least one third-party MCP client and server —
-      `locus-mcp/tests/smoke.rs` currently only proves Locus's own `McpClient`/`McpServer`
-      interoperate over an in-process loopback; still need a test against an external
-      implementation
+- [x] Compatibility smoke test against at least one third-party MCP client and server —
+       `locus-mcp/tests/third_party_interop.rs` drives two dependency-free Python programs
+       in `locus-mcp/tests/third_party/` (no Locus code, no MCP SDK) and proves
+       interoperability in *both* directions: Locus `McpClient` ↔ third-party `server.py`,
+       and third-party `client.py` ↔ Locus `McpServer`. Skips cleanly when no Python
+       interpreter is present.
 
 ## Phase 8 — Observability (spec.txt §2 Observability)
 
@@ -158,18 +160,31 @@ interface.
 
 ## Phase 9 — API Gateway (spec.txt §3 API Gateway)
 
-- [ ] Go service scaffolding, separate from the Rust core (`locus-gateway/`)
-- [ ] HTTP + WebSocket endpoints for end-user goal submission and streaming status
-- [ ] Gateway → Locus core request translation (gRPC client into `locus-core`)
-- [ ] AuthN/authZ on gateway endpoints
-- [ ] Load test: gateway holding many concurrent WebSocket connections while Locus core
-      processes goals
+- [x] Go service scaffolding, separate from the Rust core (`locus-gateway/cmd/locus-gateway/main.go`,
+       `go.mod`, generated `locus-gateway/internal/locuspb` from `locus-gateway/proto/locus/v1/locus.proto`)
+- [x] HTTP + WebSocket endpoints for end-user goal submission and streaming status
+       (`locus-gateway/internal/gateway/server.go`, `handlers.go`, `stream.go`: `POST /api/v1/goals`,
+       `GET /api/v1/goals/{id}`, `GET /api/v1/goals/{id}/stream` WebSocket)
+- [x] Gateway → Locus core request translation (gRPC client into `locus-core`)
+       (`locus-gateway/internal/core/client.go` dials the `locus-bus` `TaskService` /
+       `AgentControlService`; `locus-gateway/cmd/locus-loadtest` for manual runs)
+- [x] AuthN/authZ on gateway endpoints (`locus-gateway/internal/gateway/auth.go`: bearer-token
+       roles `user`/`admin`, enforced per-route; open mode for local dev)
+- [x] Load test: gateway holding many concurrent WebSocket connections while Locus core
+       processes goals (`locus-gateway/tests/gateway_test.go::TestConcurrentWebSockets` opens
+       200 concurrent streams against an in-process fake core; `cmd/locus-loadtest` for live runs)
 
 ## Phase 10 — TPT Keystone DB Integration Hardening (spec.txt §4)
 
-- [ ] Full relational schema for task/agent state (beyond the minimal Phase 1 persistence)
-- [ ] Graph engine mapping: agents ↔ tasks ↔ tools relationship queries
-- [ ] Vector engine tuning for episodic memory retrieval at scale (Phase 5 revisited under load)
+- [x] Full relational schema for task/agent state (beyond the minimal Phase 1 persistence)
+       (`locus-core/src/persistence/relational.rs`: agents/tasks/tool-calls as first-class
+       entities with foreign keys, hosted inside the Keystone storage dir)
+- [x] Graph engine mapping: agents ↔ tasks ↔ tools relationship queries
+       (`locus-core/src/persistence/graph.rs`: `RelationshipGraph` with semantic queries and
+       shortest-path explainability, built from the relational store)
+- [x] Vector engine tuning for episodic memory retrieval at scale (Phase 5 revisited under load)
+       (`locus-core/src/blackboard/vector.rs`: `TunableVectorIndex` with configurable metric /
+       normalization / top-k, load-tested for bounded, correct retrieval)
 - [x] Integration tests against a running Keystone instance (not mocked)
       (`locus-core/tests/keystone_integration.rs`, gated behind the `keystone` feature: real
       `tpt_keystone::Database` in a temp dir backing `KeystoneStore`, `KeystoneAuditSink`, and

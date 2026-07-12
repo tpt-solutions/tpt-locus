@@ -43,16 +43,24 @@ jobs:
         run: cargo check -p locus-core --features keystone
 
   go-gateway:
-    name: Build (Go gateway)
+    name: Build & Test (Go gateway)
     runs-on: ubuntu-latest
-    # locus-gateway is a separate Go module added in Phase 9.
-    continue-on-error: true
+    # locus-gateway is a separate Go module (Phase 9 API Gateway).
+    defaults:
+      run:
+        working-directory: locus-gateway
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: "1.23"
-      - name: Gateway build (when present)
-        working-directory: locus-gateway
+      - name: Check formatting
         run: |
-          if [ -f go.mod ]; then go build ./...; else echo "gateway not yet scaffolded"; fi
+          fmt=$(gofmt -l .)
+          if [ -n "$fmt" ]; then echo "gofmt needed on:"; echo "$fmt"; exit 1; fi
+      - name: Vet
+        run: go vet ./...
+      - name: Build
+        run: go build ./...
+      - name: Test
+        run: go test ./...

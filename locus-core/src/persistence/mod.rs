@@ -15,6 +15,13 @@ use crate::agent::{AgentId, AgentState};
 /// Observability audit log for dynamic replanning (Phase 4).
 pub mod audit;
 
+/// Relational schema layer (Phase 10): agents/tasks/tool-calls as first-class
+/// entities with foreign keys, persisted as JSONL collections.
+pub mod relational;
+
+/// Graph engine mapping (Phase 10): agents ↔ tasks ↔ tools relationship graph.
+pub mod graph;
+
 #[cfg(feature = "keystone")]
 pub mod keystone;
 
