@@ -96,34 +96,61 @@ interface.
 
 ## Phase 5 — Shared Context & Memory Pools (spec.txt §2 Shared Context & Memory Pools)
 
-- [ ] Blackboard abstraction backed by Keystone DB (agents post/read findings)
-- [ ] Vector-search retrieval of relevant past interactions via Keystone's Prism/vector engine
-- [ ] Context-window budget management: relevance ranking + truncation strategy so agents don't
-      overflow their context
-- [ ] Access control on blackboard entries (which agents/tasks can read/write which findings)
+- [x] Blackboard abstraction backed by Keystone DB (agents post/read findings)
+       (`locus-core/src/blackboard/mod.rs`: `Blackboard` trait + `MemoryBlackboard`;
+       `locus-core/src/blackboard/keystone.rs`: `KeystoneBlackboard` persisting findings to a
+       real TPT Keystone `Database` storage dir)
+- [x] Vector-search retrieval of relevant past interactions via an in-process similarity index
+       (`locus-core/src/blackboard/vector.rs`: `NaiveVectorIndex` + `cosine`; delegates to
+       Keystone's Prism/vector engine once wired in Phase 10)
+- [x] Context-window budget management: relevance ranking + truncation strategy so agents don't
+       overflow their context (`locus-core/src/blackboard/context.rs`: `ContextBudget::select`,
+       always keeps ≥1 finding, recency ranking via `select_by_recency`)
+- [x] Access control on blackboard entries (which agents/tasks can read/write which findings)
+       (`locus-core/src/blackboard/mod.rs`: `AccessScope` / `AccessPolicy` enforced on post/get/
+       read/query, plus `ReadFilter` by task/kind/limit)
 
 ## Phase 6 — Tool-Use Routing (spec.txt §2 Tool-Use Routing)
 
-- [ ] Unified tool registry (web search, code execution, DB queries, etc.)
-- [ ] Tool request routing from agent → registry → concrete tool implementation
-- [ ] Timeout handling + fallback tool selection when a tool call times out or errors
-- [ ] Tool-call result persisted to Keystone DB and linked into the blackboard (Phase 5)
+- [x] Unified tool registry (web search, code execution, DB queries, etc.)
+       (`locus-core/src/tools/mod.rs`: `ToolRegistry` + bundled `EchoTool` / `WebSearchTool` /
+       `CodeExecTool` / `DbQueryTool` stand-ins; `register_builtins`)
+- [x] Tool request routing from agent → registry → concrete tool implementation
+       (`locus-core/src/tools/mod.rs`: `ToolRequest` → `ToolRegistry::route` → `Tool::invoke`)
+- [x] Timeout handling + fallback tool selection when a tool call times out or errors
+       (`locus-core/src/tools/mod.rs`: per-call `timeout` via `tokio::time::timeout`, ordered
+       `fallbacks` chain retried on failure/timeout; `used_fallback` recorded on `ToolResult`)
+- [x] Tool-call result persisted to Keystone DB and linked into the blackboard (Phase 5)
+       (`locus-core/src/tools/mod.rs`: `ToolRegistry::route_into` posts the `ToolResult` as a
+       `tool_result`/`tool_error` finding; Keystone-backed blackboard persists it)
 
 ## Phase 7 — MCP (Model Context Protocol) Support (spec.txt §3 Agent Protocol)
 
-- [ ] MCP client implementation — Locus agents can call out to external MCP tool servers
-- [ ] MCP server implementation — Locus exposes its own tool registry (Phase 6) as MCP tools
-      for off-the-shelf models/clients to consume
-- [ ] Conformance tests against the published MCP spec
-- [ ] Compatibility smoke test against at least one third-party MCP client and server
+- [x] MCP client implementation — Locus agents can call out to external MCP tool servers
+      (`locus-mcp/src/client.rs`: `McpClient` — connect/initialize, `list_tools`, `call_tool`,
+      `ping` over any `Transport`)
+- [x] MCP server implementation — Locus exposes its own tool registry (Phase 6) as MCP tools
+      for off-the-shelf models/clients to consume (`locus-mcp/src/server.rs`: `McpServer`
+      fronting a `locus_core::tools::ToolRegistry`; `locus-cli`'s `mcp` subcommand serves it
+      over stdio via `locus_mcp::serve_stdio`)
+- [x] Conformance tests against the published MCP spec (`locus-mcp/tests/conformance.rs`:
+      JSON-RPC 2.0 envelope + standard MCP/JSON-RPC error codes)
+- [ ] Compatibility smoke test against at least one third-party MCP client and server —
+      `locus-mcp/tests/smoke.rs` currently only proves Locus's own `McpClient`/`McpServer`
+      interoperate over an in-process loopback; still need a test against an external
+      implementation
 
 ## Phase 8 — Observability (spec.txt §2 Observability)
 
-- [ ] OpenTelemetry instrumentation across agent lifecycle transitions, tool calls, and DAG
-      execution
-- [ ] Trace propagation across the NATS/gRPC messaging bus (Phase 2) so a single goal's trace
-      spans all participating agents
-- [ ] Exportable traces (OTLP) into a standard backend (Jaeger/Tempo) for local dev
+- [x] OpenTelemetry instrumentation across agent lifecycle transitions, tool calls, and DAG
+      execution (`#[tracing::instrument]` in `locus-core/src/agent/registry.rs`,
+      `locus-core/src/dag/mod.rs`, `locus-core/src/tools/mod.rs`)
+- [x] Trace propagation across the NATS/gRPC messaging bus (Phase 2) so a single goal's trace
+      spans all participating agents (`locus-bus/src/trace.rs`: W3C `TraceParent` carried on
+      every `BusMessage`, minted per goal and threaded/child-spanned through task assignments)
+- [x] Exportable traces (OTLP) into a standard backend (Jaeger/Tempo) for local dev
+      (`locus-otel/src/lib.rs`: `init_tracing_otel` OTLP/gRPC exporter; wired into `locus-cli`
+      via `--otel <endpoint>` behind the `otel` feature)
 - [ ] Dashboards/queries for "thought process" visibility: prompts, tool calls, latency per
       agent
 
@@ -141,8 +168,13 @@ interface.
 - [ ] Full relational schema for task/agent state (beyond the minimal Phase 1 persistence)
 - [ ] Graph engine mapping: agents ↔ tasks ↔ tools relationship queries
 - [ ] Vector engine tuning for episodic memory retrieval at scale (Phase 5 revisited under load)
-- [ ] Integration tests against a running Keystone instance (not mocked)
-- [ ] Failure-mode tests: Keystone unavailable/degraded — Locus behavior documented and tested
+- [x] Integration tests against a running Keystone instance (not mocked)
+      (`locus-core/tests/keystone_integration.rs`, gated behind the `keystone` feature: real
+      `tpt_keystone::Database` in a temp dir backing `KeystoneStore`, `KeystoneAuditSink`, and
+      `KeystoneBlackboard`)
+- [x] Failure-mode tests: Keystone unavailable/degraded — Locus behavior documented and tested
+      (`locus-core/tests/keystone_integration.rs`: unusable storage path asserted to return
+      `Err` rather than panic/silently drop data)
 
 ## Phase 11 — TPT Augur Integration (spec.txt §4)
 
@@ -169,6 +201,10 @@ interface.
 ## Phase 13 — Developer Tooling
 
 - [ ] `locus-cli` — submit goals, inspect DAG state, tail agent traces
+      (`locus-cli/src/main.rs` already exposes `tools list/call` (Phase 6),
+      `blackboard post/read` (Phase 5), `mcp` (serve the tool registry over stdio, Phase 7),
+      and `trace` (tail bus messages by `trace_id`, Phase 8) subcommands; goal submission and
+      live DAG-state inspection are still open)
 - [ ] Local dev harness: spin up NATS + Keystone + N mock agents with one command
 - [ ] Example multi-agent workflows (research-and-summarize, code-review-and-fix, etc.)
 

@@ -7,6 +7,7 @@
 use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
+use tracing::instrument;
 use uuid::Uuid;
 
 use super::retry::RetryPolicy;
@@ -119,6 +120,7 @@ impl AgentRegistry {
 
     /// Transition an agent's lifecycle state, enforcing the FSM. This is the
     /// single funnel through which all state changes must pass.
+    #[instrument(skip_all, fields(agent_id = %id, to = ?to))]
     pub fn transition(&mut self, id: AgentId, to: AgentState) -> Result<AgentState, LocusError> {
         let record = self
             .agents

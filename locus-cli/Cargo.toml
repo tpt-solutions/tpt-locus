@@ -17,5 +17,17 @@ clap.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 tokio.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
 locus-core = { path = "../locus-core" }
 locus-bus = { path = "../locus-bus" }
+locus-mcp = { path = "../locus-mcp" }
+
+[features]
+default = []
+# Enable OTLP trace export to a collector (Jaeger/Tempo) via `locus otel`/`--otel`.
+otel = ["dep:locus-otel"]
+
+[dependencies.locus-otel]
+path = "../locus-otel"
+optional = true

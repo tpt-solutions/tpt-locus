@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+use tracing::instrument;
 use uuid::Uuid;
 
 use crate::agent::registry::AgentRegistry;
@@ -359,6 +360,8 @@ impl Scheduler {
         Self { dag }
     }
 
+    /// Borrow the underlying DAG (useful for inspecting planned task metadata
+    /// without consuming the scheduler).
     pub fn dag(&self) -> &Dag {
         &self.dag
     }
@@ -375,6 +378,7 @@ impl Scheduler {
     /// sequentially) so planning always completes. Tasks with no eligible
     /// agent are reported (rather than silently dropped) so the orchestrator
     /// can replan (Phase 4).
+    #[instrument(skip_all, fields(dag_tasks = self.dag.tasks().count()))]
     pub fn plan(&self, registry: &AgentRegistry) -> Result<Vec<Wave>, SchedulerError> {
         self.dag.topological_order()?;
         let mut waves: Vec<Wave> = Vec::new();

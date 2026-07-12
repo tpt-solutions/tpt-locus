@@ -34,6 +34,7 @@ use std::time::Duration;
 use tokio::sync::{Mutex, Semaphore};
 
 pub mod grpc;
+pub mod trace;
 
 /// Default NATS endpoint used by the local dev harness (see docker-compose.yml).
 pub const DEFAULT_NATS_URL: &str = "nats://localhost:4222";
@@ -47,19 +48,58 @@ pub enum BusMessage {
         agent_id: AgentId,
         task_id: String,
         goal: String,
+        /// W3C `traceparent` linking this message to a distributed trace.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        traceparent: Option<String>,
     },
     /// Agent -> orchestrator: a lifecycle/status update.
     StatusUpdate {
         agent_id: AgentId,
         state: locus_core::agent::AgentState,
         detail: Option<String>,
+        /// W3C `traceparent` linking this message to a distributed trace.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        traceparent: Option<String>,
     },
     /// Agent -> orchestrator: a completed task result.
     Result {
         agent_id: AgentId,
         task_id: String,
         payload: serde_json::Value,
+        /// W3C `traceparent` linking this message to a distributed trace.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        traceparent: Option<String>,
     },
+}
+
+impl BusMessage {
+    /// Attach a W3C `traceparent` (from [`trace::TraceParent`]) so the consumer
+    /// can continue the same distributed trace across the bus (spec.txt §2
+    /// Observability, "Trace propagation across the NATS/gRPC messaging bus").
+    pub fn with_trace(self, parent: Option<trace::TraceParent>) -> Self {
+        let tp = parent.map(|p| p.to_string());
+        match self {
+            BusMessage::TaskAssigned { agent_id, task_id, goal, .. } => {
+                BusMessage::TaskAssigned { agent_id, task_id, goal, traceparent: tp }
+            }
+            BusMessage::StatusUpdate { agent_id, state, detail, .. } => {
+                BusMessage::StatusUpdate { agent_id, state, detail, traceparent: tp }
+            }
+            BusMessage::Result { agent_id, task_id, payload, .. } => {
+                BusMessage::Result { agent_id, task_id, payload, traceparent: tp }
+            }
+        }
+    }
+
+    /// Extract the `traceparent` carried by this message, if any.
+    pub fn trace(&self) -> Option<trace::TraceParent> {
+        let s = match self {
+            BusMessage::TaskAssigned { traceparent, .. } => traceparent,
+            BusMessage::StatusUpdate { traceparent, .. } => traceparent,
+            BusMessage::Result { traceparent, .. } => traceparent,
+        };
+        s.as_ref().and_then(|s| s.parse().ok())
+    }
 }
 
 /// NATS subject layout. Subjects are hierarchical so wildcards can subscribe
@@ -241,6 +281,17 @@ impl Bus {
         self.publish(subject, msg).await
     }
 
+    /// Publish a typed message, injecting a W3C `traceparent` so the consumer
+    /// can continue the same distributed trace (see [`trace`]).
+    pub async fn publish_with_trace(
+        &self,
+        subject: &str,
+        msg: &BusMessage,
+        parent: Option<trace::TraceParent>,
+    ) -> Result<()> {
+        self.publish(subject, &msg.clone().with_trace(parent)).await
+    }
+
     /// Subscribe to a subject, returning a stream of typed messages. The subject
     /// is recorded so [`Bus::on_resume`] handlers can recover work for it.
     pub async fn subscribe(&self, subject: &str) -> Result<BusSubscription> {
@@ -319,6 +370,7 @@ mod tests {
             agent_id: id,
             state: locus_core::agent::AgentState::Thinking,
             detail: None,
+            traceparent: None,
         };
         let bytes = serde_json::to_vec(&m).unwrap();
         let back: BusMessage = serde_json::from_slice(&bytes).unwrap();

@@ -2,6 +2,8 @@
 members = [
     "locus-core",
     "locus-bus",
+    "locus-mcp",
+    "locus-otel",
     "locus-cli",
 ]
 resolver = "2"

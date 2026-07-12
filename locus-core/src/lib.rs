@@ -10,5 +10,6 @@ pub mod blackboard;
 pub mod dag;
 pub mod error;
 pub mod persistence;
+pub mod tools;
 
 pub use error::LocusError;

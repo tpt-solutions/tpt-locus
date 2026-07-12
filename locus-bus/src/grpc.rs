@@ -182,6 +182,7 @@ impl TaskService for TaskServer {
                     agent_id,
                     task_id: task_id.clone(),
                     goal: req.goal.clone(),
+                    traceparent: None,
                 },
             )
             .await

@@ -19,6 +19,7 @@ async fn run_agent(bus: Bus, id: AgentId, done: Arc<Mutex<HashSet<String>>>) {
             agent_id: _,
             task_id,
             goal,
+            ..
         } = msg
         {
             bus.publish(
@@ -27,6 +28,7 @@ async fn run_agent(bus: Bus, id: AgentId, done: Arc<Mutex<HashSet<String>>>) {
                     agent_id: id,
                     state: AgentState::Thinking,
                     detail: Some(format!("starting: {goal}")),
+                    traceparent: None,
                 },
             )
             .await
@@ -38,6 +40,7 @@ async fn run_agent(bus: Bus, id: AgentId, done: Arc<Mutex<HashSet<String>>>) {
                     agent_id: id,
                     task_id: task_id.clone(),
                     payload: serde_json::json!({ "ok": true }),
+                    traceparent: None,
                 },
             )
             .await
@@ -73,6 +76,7 @@ async fn two_agents_exchange_over_nats_and_update_shared_state() {
             agent_id: searcher,
             task_id: "research".into(),
             goal: "research the topic".into(),
+            traceparent: None,
         },
     )
     .await
@@ -83,6 +87,7 @@ async fn two_agents_exchange_over_nats_and_update_shared_state() {
             agent_id: coder,
             task_id: "implement".into(),
             goal: "implement the solution".into(),
+            traceparent: None,
         },
     )
     .await

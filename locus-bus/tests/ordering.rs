@@ -30,6 +30,7 @@ async fn messages_on_a_subject_arrive_in_publish_order() {
                 agent_id: agent,
                 state: locus_core::agent::AgentState::Thinking,
                 detail: Some(i.to_string()),
+                traceparent: None,
             },
         )
         .await

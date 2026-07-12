@@ -19,9 +19,16 @@ locus-core = { path = "../locus-core" }
 uuid.workspace = true
 tonic.workspace = true
 prost.workspace = true
+opentelemetry = { version = "0.27", optional = true, features = ["trace"] }
 
 [build-dependencies]
 tonic-build.workspace = true
+
+[features]
+default = []
+# Bridge the in-bus W3C traceparent to the active OpenTelemetry context so
+# spans export to Jaeger/Tempo with correct parentage (Phase 8).
+otel = ["dep:opentelemetry"]
 
 [dev-dependencies]
 tokio = { workspace = true }
