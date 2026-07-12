@@ -192,11 +192,7 @@ impl ToolRegistry {
 
     /// Capability tags across every registered tool (for scheduler matching).
     pub fn capabilities(&self) -> Vec<String> {
-        let mut out: Vec<String> = self
-            .tools
-            .values()
-            .flat_map(|t| t.capabilities())
-            .collect();
+        let mut out: Vec<String> = self.tools.values().flat_map(|t| t.capabilities()).collect();
         out.sort();
         out.dedup();
         out
@@ -268,7 +264,11 @@ impl ToolRegistry {
         task: Option<TaskId>,
     ) -> anyhow::Result<ToolResult> {
         let result = self.route(req).await;
-        let kind = if result.ok { "tool_result" } else { "tool_error" };
+        let kind = if result.ok {
+            "tool_result"
+        } else {
+            "tool_error"
+        };
         let mut finding = Finding::new(
             author,
             kind,
@@ -300,7 +300,9 @@ impl Tool for EchoTool {
     }
 
     async fn invoke(&self, params: serde_json::Value) -> anyhow::Result<serde_json::Value> {
-        Ok(serde_json::json!({ "echo": params.get("input").cloned().unwrap_or(serde_json::Value::Null) }))
+        Ok(
+            serde_json::json!({ "echo": params.get("input").cloned().unwrap_or(serde_json::Value::Null) }),
+        )
     }
 }
 
@@ -508,10 +510,7 @@ mod tests {
             .unwrap();
         assert!(res.ok);
 
-        let findings = bb
-            .read(author, &Default::default())
-            .await
-            .unwrap();
+        let findings = bb.read(author, &Default::default()).await.unwrap();
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].kind, "tool_result");
         assert_eq!(findings[0].task, Some(task));
@@ -523,9 +522,6 @@ mod tests {
         register_builtins(&mut reg);
         let mut names = reg.names();
         names.sort();
-        assert_eq!(
-            names,
-            vec!["code_exec", "db_query", "echo", "web_search"]
-        );
+        assert_eq!(names, vec!["code_exec", "db_query", "echo", "web_search"]);
     }
 }

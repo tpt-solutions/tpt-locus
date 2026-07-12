@@ -68,7 +68,10 @@ impl McpServer {
     async fn handle_request(&self, req: &JsonRpcRequest) -> JsonRpcResponse {
         let id = req.id.clone().unwrap_or(Value::Null);
         match req.method.as_str() {
-            "initialize" => JsonRpcResponse::success(id, serde_json::to_value(self.initialize_result()).unwrap()),
+            "initialize" => JsonRpcResponse::success(
+                id,
+                serde_json::to_value(self.initialize_result()).unwrap(),
+            ),
             "ping" => JsonRpcResponse::success(id, json!({})),
             "tools/list" => self.handle_tools_list(id),
             "tools/call" => self.handle_tools_call(req, id).await,
@@ -103,15 +106,27 @@ impl McpServer {
             .collect();
         JsonRpcResponse::success(
             id,
-            serde_json::to_value(ToolsListResult { tools, next_cursor: None }).unwrap(),
+            serde_json::to_value(ToolsListResult {
+                tools,
+                next_cursor: None,
+            })
+            .unwrap(),
         )
     }
 
     async fn handle_tools_call(&self, req: &JsonRpcRequest, id: Value) -> JsonRpcResponse {
-        let params: ToolsCallParams = match req.params.as_ref().and_then(|p| serde_json::from_value(p.clone()).ok()) {
+        let params: ToolsCallParams = match req
+            .params
+            .as_ref()
+            .and_then(|p| serde_json::from_value(p.clone()).ok())
+        {
             Some(p) => p,
             None => {
-                return JsonRpcResponse::failure(id, McpErrorCode::InvalidParams, "tools/call requires {name, arguments?}")
+                return JsonRpcResponse::failure(
+                    id,
+                    McpErrorCode::InvalidParams,
+                    "tools/call requires {name, arguments?}",
+                )
             }
         };
         let arguments = params.arguments.unwrap_or(Value::Null);
@@ -128,10 +143,16 @@ impl McpServer {
             .await;
         if result.ok {
             let text = serde_json::to_string_pretty(&result.output).unwrap_or_else(|_| "{}".into());
-            JsonRpcResponse::success(id, serde_json::to_value(ToolsCallResult::text(text)).unwrap())
+            JsonRpcResponse::success(
+                id,
+                serde_json::to_value(ToolsCallResult::text(text)).unwrap(),
+            )
         } else {
             let msg = result.error.unwrap_or_else(|| "tool failed".into());
-            JsonRpcResponse::success(id, serde_json::to_value(ToolsCallResult::error(msg)).unwrap())
+            JsonRpcResponse::success(
+                id,
+                serde_json::to_value(ToolsCallResult::error(msg)).unwrap(),
+            )
         }
     }
 
@@ -175,7 +196,10 @@ impl McpServer {
 
             // Notifications have no `id` and no response.
             if parsed.get("id").is_none() && parsed.get("method").is_some() {
-                debug!(method = parsed.get("method").and_then(|m| m.as_str()), "mcp notification");
+                debug!(
+                    method = parsed.get("method").and_then(|m| m.as_str()),
+                    "mcp notification"
+                );
                 continue;
             }
 

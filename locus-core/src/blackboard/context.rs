@@ -79,7 +79,7 @@ impl ContextBudget {
         out
     }
 
-/// Convenience: rank by recency (newest first) with a light relevance
+    /// Convenience: rank by recency (newest first) with a light relevance
     /// boost for findings carrying an embedding (assumed "indexed"/high-value),
     /// then [`ContextBudget::select`].
     pub fn select_by_recency(&self, findings: Vec<Finding>) -> Vec<Finding> {

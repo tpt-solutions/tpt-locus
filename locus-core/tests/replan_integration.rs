@@ -49,10 +49,14 @@ async fn goal_runs_then_replan_inserts_step_without_losing_work() {
 
     let last = scheduler.dag().tasks().last().unwrap().id;
     planner
-        .replan(scheduler.dag_mut(), ReplanTrigger::new_information(last, "needs a review pass"), |d| {
-            d.add_task_with_deps("Review the solution", "web_search", &[last])?;
-            Ok(())
-        })
+        .replan(
+            scheduler.dag_mut(),
+            ReplanTrigger::new_information(last, "needs a review pass"),
+            |d| {
+                d.add_task_with_deps("Review the solution", "web_search", &[last])?;
+                Ok(())
+            },
+        )
         .await
         .unwrap();
 
@@ -91,10 +95,14 @@ async fn replan_cannot_delete_completed_work() {
 
     let mut planner = Replanner::new("g", ReplanBudget::default(), None);
     let err = planner
-        .replan(scheduler.dag_mut(), ReplanTrigger::explicit("drop done"), |d| {
-            d.remove_task(done)?;
-            Ok(())
-        })
+        .replan(
+            scheduler.dag_mut(),
+            ReplanTrigger::explicit("drop done"),
+            |d| {
+                d.remove_task(done)?;
+                Ok(())
+            },
+        )
         .await
         .unwrap_err();
     assert!(matches!(

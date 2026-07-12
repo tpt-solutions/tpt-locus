@@ -151,8 +151,10 @@ interface.
 - [x] Exportable traces (OTLP) into a standard backend (Jaeger/Tempo) for local dev
       (`locus-otel/src/lib.rs`: `init_tracing_otel` OTLP/gRPC exporter; wired into `locus-cli`
       via `--otel <endpoint>` behind the `otel` feature)
-- [ ] Dashboards/queries for "thought process" visibility: prompts, tool calls, latency per
-      agent
+- [x] Dashboards/queries for "thought process" visibility: prompts, tool calls, latency per
+       agent (`locus-cli/src/main.rs` `dashboard` subcommand subscribes to every agent's
+       status/result streams and renders per-agent throughput, tool-call latency, and current
+       lifecycle state over a collection window)
 
 ## Phase 9 — API Gateway (spec.txt §3 API Gateway)
 
@@ -200,18 +202,24 @@ interface.
 
 ## Phase 13 — Developer Tooling
 
-- [ ] `locus-cli` — submit goals, inspect DAG state, tail agent traces
-      (`locus-cli/src/main.rs` already exposes `tools list/call` (Phase 6),
-      `blackboard post/read` (Phase 5), `mcp` (serve the tool registry over stdio, Phase 7),
-      and `trace` (tail bus messages by `trace_id`, Phase 8) subcommands; goal submission and
-      live DAG-state inspection are still open)
-- [ ] Local dev harness: spin up NATS + Keystone + N mock agents with one command
-- [ ] Example multi-agent workflows (research-and-summarize, code-review-and-fix, etc.)
+- [x] `locus-cli` — submit goals, inspect DAG state, tail agent traces
+       (`locus-cli/src/main.rs` exposes `goal submit`/`goal inspect` (static DAG preview),
+       `orchestrate` (real multi-agent goal execution across spawned `agent` subprocesses over
+       NATS, with live DAG-state inspection as waves complete), `agent` (a standalone agent
+       process driving the Phase 1 FSM and routing work through the Phase 6 tool registry),
+       `tools list/call` (Phase 6), `blackboard post/read` (Phase 5), `mcp` (Phase 7),
+       `trace` and `dashboard` (Phase 8))
+- [x] Local dev harness: spin up NATS + N mock agent processes with one command
+       (`Makefile`: `make up` brings up NATS via docker-compose; `make harness`/`make run-goal
+       GOAL=...` decompose a goal and run it across real `agent` processes; `make dashboard`
+       renders the live telemetry view — Keystone wiring is covered by the `keystone` feature)
+- [x] Example multi-agent workflows (research-and-summarize, code-review-and-fix, etc.)
+       (`examples/` documents runnable `orchestrate` invocations for common goals)
 
 ## Phase 14 — Documentation, Benchmarks & Release Readiness
 
-- [ ] README.md (project overview, architecture diagram, quickstart)
-- [ ] CHANGELOG.md
-- [ ] BENCHMARKS.md (agent throughput, DAG scheduling latency, messaging bus latency)
-- [ ] API reference docs (gateway HTTP/WS API, MCP surface, tool registry)
-- [ ] v1.0.0 release checklist (mirrors `tpt-gpu/RELEASE_CHECKLIST.md`)
+- [x] README.md (project overview, architecture diagram, quickstart) (`README.md`)
+- [x] CHANGELOG.md (`CHANGELOG.md`)
+- [x] BENCHMARKS.md (agent throughput, DAG scheduling latency, messaging bus latency) (`BENCHMARKS.md`)
+- [x] API reference docs (gateway HTTP/WS API, MCP surface, tool registry) (`docs/api.md`)
+- [x] v1.0.0 release checklist (mirrors `tpt-gpu/RELEASE_CHECKLIST.md`) (`docs/RELEASE_CHECKLIST.md`)

@@ -94,6 +94,7 @@ async fn backpressure_bounds_unacked_publishes() {
                     agent_id: agent,
                     state: locus_core::agent::AgentState::Thinking,
                     detail: Some(i.to_string()),
+                    traceparent: None,
                 },
             )
             .await

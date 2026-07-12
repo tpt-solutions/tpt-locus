@@ -17,3 +17,4 @@ locus-gateway/vendor/
 .env
 .env.local
 *.pem
+.kilo/kilo.jsonc

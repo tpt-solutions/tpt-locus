@@ -38,10 +38,7 @@ struct ChannelEnd {
 }
 
 impl ChannelEnd {
-    fn new(
-        tx: mpsc::UnboundedSender<String>,
-        rx: mpsc::UnboundedReceiver<String>,
-    ) -> Self {
+    fn new(tx: mpsc::UnboundedSender<String>, rx: mpsc::UnboundedReceiver<String>) -> Self {
         Self {
             tx,
             rx: Arc::new(Mutex::new(rx)),
@@ -102,9 +99,9 @@ impl StdioTransport {
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::inherit());
-        let mut child = cmd.spawn().map_err(|e| {
-            anyhow::anyhow!("failed to spawn MCP server '{command}': {e}")
-        })?;
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| anyhow::anyhow!("failed to spawn MCP server '{command}': {e}"))?;
         let stdin = child
             .stdin
             .take()

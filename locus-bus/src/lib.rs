@@ -79,15 +79,39 @@ impl BusMessage {
     pub fn with_trace(self, parent: Option<trace::TraceParent>) -> Self {
         let tp = parent.map(|p| p.to_string());
         match self {
-            BusMessage::TaskAssigned { agent_id, task_id, goal, .. } => {
-                BusMessage::TaskAssigned { agent_id, task_id, goal, traceparent: tp }
-            }
-            BusMessage::StatusUpdate { agent_id, state, detail, .. } => {
-                BusMessage::StatusUpdate { agent_id, state, detail, traceparent: tp }
-            }
-            BusMessage::Result { agent_id, task_id, payload, .. } => {
-                BusMessage::Result { agent_id, task_id, payload, traceparent: tp }
-            }
+            BusMessage::TaskAssigned {
+                agent_id,
+                task_id,
+                goal,
+                ..
+            } => BusMessage::TaskAssigned {
+                agent_id,
+                task_id,
+                goal,
+                traceparent: tp,
+            },
+            BusMessage::StatusUpdate {
+                agent_id,
+                state,
+                detail,
+                ..
+            } => BusMessage::StatusUpdate {
+                agent_id,
+                state,
+                detail,
+                traceparent: tp,
+            },
+            BusMessage::Result {
+                agent_id,
+                task_id,
+                payload,
+                ..
+            } => BusMessage::Result {
+                agent_id,
+                task_id,
+                payload,
+                traceparent: tp,
+            },
         }
     }
 

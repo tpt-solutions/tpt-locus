@@ -52,10 +52,15 @@ fn initialize_result_has_protocol_and_caps() {
     let r = InitializeResult {
         protocol_version: PROTOCOL_VERSION.into(),
         capabilities: ServerCapabilities {
-            tools: Some(ToolsCapability { list_changed: Some(false) }),
+            tools: Some(ToolsCapability {
+                list_changed: Some(false),
+            }),
             resources: Some(json!({})),
         },
-        server_info: Implementation { name: "x".into(), version: "1".into() },
+        server_info: Implementation {
+            name: "x".into(),
+            version: "1".into(),
+        },
         instructions: None,
     };
     let v = serde_json::to_value(&r).unwrap();

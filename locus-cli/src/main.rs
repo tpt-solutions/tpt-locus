@@ -223,7 +223,11 @@ async fn main() -> Result<()> {
         Command::Tools { action } => tools(action).await,
         Command::Blackboard { action } => blackboard(action).await,
         Command::Mcp => mcp_serve().await,
-        Command::Trace { nats, subject, limit } => trace_tail(nats, subject, limit).await,
+        Command::Trace {
+            nats,
+            subject,
+            limit,
+        } => trace_tail(nats, subject, limit).await,
         Command::Dashboard {
             nats,
             duration_secs,
@@ -286,10 +290,7 @@ async fn blackboard(action: BlackboardCmd) -> Result<()> {
             }
             filter.limit = limit;
             for f in bb.read(reader, &filter).await? {
-                println!(
-                    "{} [{}] (task={:?}): {}",
-                    f.id, f.kind, f.task, f.body
-                );
+                println!("{} [{}] (task={:?}): {}", f.id, f.kind, f.task, f.body);
             }
         }
     }
@@ -524,7 +525,11 @@ async fn orchestrate(goal: String, nats: String, timeout_secs: u64) -> Result<()
                 ..
             }))) if needed.contains(&agent_id) => {
                 ready.insert(agent_id);
-                println!("agent {agent_id} ready ({}/{} online)", ready.len(), needed.len());
+                println!(
+                    "agent {agent_id} ready ({}/{} online)",
+                    ready.len(),
+                    needed.len()
+                );
             }
             _ => {}
         }
@@ -565,7 +570,10 @@ async fn orchestrate(goal: String, nats: String, timeout_secs: u64) -> Result<()
         println!("--- wave {i} ---");
         for (task_id, agent_id) in &wave.assignments {
             let node = dag_state.node(*task_id).unwrap();
-            println!("  assign task {} ({}) -> agent {}", task_id, node.goal, agent_id);
+            println!(
+                "  assign task {} ({}) -> agent {}",
+                task_id, node.goal, agent_id
+            );
             bus.publish(
                 &subject::task_assigned(*agent_id),
                 &BusMessage::TaskAssigned {
@@ -578,18 +586,26 @@ async fn orchestrate(goal: String, nats: String, timeout_secs: u64) -> Result<()
             .await?;
         }
 
-        let expected: HashSet<String> =
-            wave.assignments.iter().map(|(t, _)| t.to_string()).collect();
+        let expected: HashSet<String> = wave
+            .assignments
+            .iter()
+            .map(|(t, _)| t.to_string())
+            .collect();
         while !expected.is_subset(&received) {
             if tokio::time::Instant::now() >= overall_deadline {
                 anyhow::bail!("goal timed out waiting for wave {i} results");
             }
             match tokio::time::timeout(Duration::from_secs(2), result_sub.next()).await {
-                Ok(Some(Ok(BusMessage::Result { task_id, payload, .. }))) => {
-                let task_id = task_id.clone();
-                received.insert(task_id.clone());
-                dag_state.set_status(parse_task(task_id.clone())?, locus_core::dag::TaskStatus::Completed);
-                println!("  task {task_id} returned: {payload}");
+                Ok(Some(Ok(BusMessage::Result {
+                    task_id, payload, ..
+                }))) => {
+                    let task_id = task_id.clone();
+                    received.insert(task_id.clone());
+                    dag_state.set_status(
+                        parse_task(task_id.clone())?,
+                        locus_core::dag::TaskStatus::Completed,
+                    );
+                    println!("  task {task_id} returned: {payload}");
                 }
                 Ok(Some(Ok(_))) => {}
                 Ok(Some(Err(e))) => eprintln!("bus error: {e}"),
@@ -598,7 +614,11 @@ async fn orchestrate(goal: String, nats: String, timeout_secs: u64) -> Result<()
         }
     }
 
-    println!("goal complete: {} tasks across {} wave(s)", received.len(), waves.len());
+    println!(
+        "goal complete: {} tasks across {} wave(s)",
+        received.len(),
+        waves.len()
+    );
     // Live DAG-state inspection: print the final task graph state.
     println!("final DAG state:");
     print_dag(&dag_state);
@@ -676,7 +696,11 @@ async fn trace_tail(nats: String, subject: String, limit: usize) -> Result<()> {
         match sub.next().await {
             Some(Ok(msg)) => {
                 if let Some(tp) = msg.trace() {
-                    println!("[trace_id={}] {}", tp.trace_id, serde_json::to_string(&msg)?);
+                    println!(
+                        "[trace_id={}] {}",
+                        tp.trace_id,
+                        serde_json::to_string(&msg)?
+                    );
                 } else {
                     println!("{}", serde_json::to_string(&msg)?);
                 }
@@ -717,14 +741,13 @@ async fn dashboard(nats: String, duration_secs: u64) -> Result<()> {
         tokio::pin!(sleep);
         tokio::select! {
             _ = &mut sleep => break,
-            s = status_sub.next() => match s {
-                Some(Ok(BusMessage::StatusUpdate { agent_id, state, .. })) => {
+            s = status_sub.next() => {
+                if let Some(Ok(BusMessage::StatusUpdate { agent_id, state, .. })) = s {
                     stats.entry(agent_id).or_default().last_state = state.name().to_string();
                 }
-                Some(Ok(_)) | Some(Err(_)) | None => {}
-            },
-            r = result_sub.next() => match r {
-                Some(Ok(BusMessage::Result { agent_id, payload, .. })) => {
+            }
+            r = result_sub.next() => {
+                if let Some(Ok(BusMessage::Result { agent_id, payload, .. })) = r {
                     let e = stats.entry(agent_id).or_default();
                     e.tasks += 1;
                     e.tool_calls += 1;
@@ -735,8 +758,7 @@ async fn dashboard(nats: String, duration_secs: u64) -> Result<()> {
                         e.last_tool = t.to_string();
                     }
                 }
-                Some(Ok(_)) | Some(Err(_)) | None => {}
-            },
+            }
         }
     }
 
@@ -745,15 +767,11 @@ async fn dashboard(nats: String, duration_secs: u64) -> Result<()> {
         println!("(no agent activity observed in window)");
     } else {
         println!(
-            "{:<40} {:<12} {:<6} {:<10} {:<10} {}",
-            "AGENT", "STATE", "TASKS", "TOOLCALLS", "AVG_MS", "LAST_TOOL"
+            "{:<40} {:<12} {:<6} {:<10} {:<10} LAST_TOOL",
+            "AGENT", "STATE", "TASKS", "TOOLCALLS", "AVG_MS"
         );
         for (id, s) in stats {
-            let avg = if s.tool_calls > 0 {
-                s.latency_sum_ms / s.tool_calls
-            } else {
-                0
-            };
+            let avg = s.latency_sum_ms.checked_div(s.tool_calls).unwrap_or(0);
             println!(
                 "{:<40} {:<12} {:<6} {:<10} {:<10} {}",
                 id.to_string(),
@@ -769,12 +787,13 @@ async fn dashboard(nats: String, duration_secs: u64) -> Result<()> {
 }
 
 fn parse_agent_id(s: &str) -> Result<AgentId> {
-    Ok(AgentId(
-        Uuid::parse_str(s).map_err(|e| anyhow::anyhow!("invalid --id agent id: {e}"))?,
-    ))
+    Ok(AgentId(Uuid::parse_str(s).map_err(|e| {
+        anyhow::anyhow!("invalid --id agent id: {e}")
+    })?))
 }
 
-fn parse_agent(s: Option<String>) -> Result<AgentId> {    match s {
+fn parse_agent(s: Option<String>) -> Result<AgentId> {
+    match s {
         Some(v) => Ok(AgentId(
             Uuid::parse_str(&v).map_err(|e| anyhow::anyhow!("invalid agent id: {e}"))?,
         )),

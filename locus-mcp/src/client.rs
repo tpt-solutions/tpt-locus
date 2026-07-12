@@ -81,7 +81,9 @@ impl McpClient {
         info!(server = %init.server_info.name, version = %init.server_info.version, "mcp handshake complete");
         *client.server_info.lock().await = Some(init.server_info);
         // Notify the server we are initialized.
-        client.notify("notifications/initialized", json!({})).await?;
+        client
+            .notify("notifications/initialized", json!({}))
+            .await?;
         Ok(client)
     }
 
@@ -154,9 +156,14 @@ impl McpClient {
             .map_err(|_| anyhow::anyhow!("mcp response channel dropped"))?;
 
         if let Some(err) = resp.error {
-            anyhow::bail!("mcp error {code}: {msg}", code = err.code, msg = err.message);
+            anyhow::bail!(
+                "mcp error {code}: {msg}",
+                code = err.code,
+                msg = err.message
+            );
         }
-        resp.result.ok_or_else(|| anyhow::anyhow!("mcp response had no result"))
+        resp.result
+            .ok_or_else(|| anyhow::anyhow!("mcp response had no result"))
     }
 
     async fn notify(&self, method: &str, params: Value) -> Result<()> {

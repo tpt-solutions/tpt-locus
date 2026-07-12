@@ -33,12 +33,13 @@ phased implementation checklist.
 
 ## Current status
 
-Phase 0 (scaffolding) and the foundation of Phase 1 (agent lifecycle FSM) are
-implemented and tested. See `TODO.md` for the live checklist — checked items are
-enforced by CI to correspond to real code ([`scripts/check-todo-drift.sh`](scripts/check-todo-drift.sh)).
+Phases 0–8 are implemented and tested, plus the `locus-cli` developer tooling
+(Phase 13) and project documentation/benchmarks (Phase 14). See `TODO.md` for
+the live checklist — checked items are enforced by CI to correspond to real
+code ([`scripts/check-todo-drift.sh`](scripts/check-todo-drift.sh)).
 
 Implemented so far:
-- Rust workspace (`locus-core`, `locus-bus`, `locus-cli`).
+- Rust workspace (`locus-core`, `locus-bus`, `locus-cli`, `locus-mcp`, `locus-otel`).
 - Agent lifecycle FSM: `Idle → Thinking → ToolUsing → Blocked → Completed/Failed`
   with exhaustive transition checks and unit tests.
 - Retry policy with exponential backoff + dead-letter escape hatch.
@@ -46,8 +47,19 @@ Implemented so far:
 - `StateStore` persistence trait + `MemoryStore` (default) and a `KeystoneStore`
   backend (behind the `keystone` feature) that opens a real local TPT Keystone
   `Database`.
-- NATS pub/sub bus client with reconnect/backoff and hierarchical subjects.
-- `locus` CLI with a local end-to-end `demo` (lifecycle + bus exchange).
+- NATS pub/sub bus client with reconnect/backoff and hierarchical subjects, plus
+  gRPC service definitions (`TaskService` / `AgentControlService`).
+- Goal decomposition (LLM-pluggable) → task DAG → wave scheduler with capability
+  matching, cycle detection, and dynamic replanning (with audit trail + oscillation guard).
+- Shared blackboard (Keystone-backed) with vector retrieval, context budgeting, and
+  access control; unified tool registry with timeout + fallback routing.
+- MCP client and server (stdio), with conformance tests.
+- **Real multi-agent runtime**: `locus-cli orchestrate <goal>` decomposes a goal,
+  spawns one `agent` process per required capability, assigns task waves over NATS,
+  and prints live DAG state; `locus-cli dashboard` renders per-agent throughput and
+  tool-call latency.
+- Local dev harness (`make harness` / `make run-goal` / `make dashboard`) and example
+  workflows under [`examples/`](examples/).
 
 ## Quickstart
 
@@ -55,12 +67,19 @@ Implemented so far:
 # 1. Start NATS (requires Docker)
 docker compose up -d
 
-# 2. Build and run the demo (registers two agents, drives their lifecycle,
-#    and exchanges a message over NATS)
-cargo run -p locus-cli -- demo
+# 2. Run a real multi-agent goal end-to-end (spawns agent processes over NATS)
+make harness
+#    equivalent to:
+#    cargo run -p locus-cli -- orchestrate "Research the topic. Summarize the findings. Write a report."
 
 # 3. Run the test suite
 cargo test --workspace
+```
+
+Watch the live "thought process" dashboard in a second terminal while a goal runs:
+
+```bash
+make dashboard
 ```
 
 ### Keystone-backed persistence
@@ -77,11 +96,16 @@ and persists lifecycle transitions durably to Keystone's storage directory.
 ```
 locus-core/   DAG engine + agent lifecycle FSM + persistence
 locus-bus/    NATS/gRPC messaging
-locus-cli/    command-line client
+locus-cli/    command-line client (demo, agent, orchestrate, goal, tools, blackboard, mcp, trace, dashboard)
+locus-mcp/    MCP client + server
+locus-otel/   OpenTelemetry init (OTLP export)
 locus-gateway/  Go API gateway (Phase 9)
 scripts/      CI helpers (TODO drift check)
+examples/     runnable multi-agent workflow recipes
+docs/         API reference + release checklist
 docker-compose.yml  local NATS broker
 ```
+
 
 ## License
 

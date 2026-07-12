@@ -108,7 +108,10 @@ impl audit::AuditSink for KeystoneStore {
         Ok(())
     }
 
-    async fn replans_for(&self, goal_id: &str) -> anyhow::Result<Vec<crate::dag::replan::ReplanEvent>> {
+    async fn replans_for(
+        &self,
+        goal_id: &str,
+    ) -> anyhow::Result<Vec<crate::dag::replan::ReplanEvent>> {
         Ok(self
             .replan_cache
             .lock()

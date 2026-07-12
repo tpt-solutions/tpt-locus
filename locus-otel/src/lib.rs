@@ -7,8 +7,8 @@
 //! `traceparent` header carried on NATS messages (see `locus_bus::trace`).
 
 use anyhow::Result;
-use opentelemetry::KeyValue;
 use opentelemetry::trace::TracerProvider as _;
+use opentelemetry::KeyValue;
 use opentelemetry_otlp::WithExportConfig;
 use opentelemetry_sdk::trace::TracerProvider as SdkTracerProvider;
 use opentelemetry_sdk::Resource;

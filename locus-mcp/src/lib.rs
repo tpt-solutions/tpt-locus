@@ -18,10 +18,10 @@ pub mod transport;
 
 pub use client::{McpClient, RemoteTool, RemoteToolResult};
 pub use protocol::{
-    ContentBlock, InitializeParams, InitializeResult, Implementation, JsonRpcError,
+    ContentBlock, Implementation, InitializeParams, InitializeResult, JsonRpcError,
     JsonRpcNotification, JsonRpcRequest, JsonRpcResponse, McpErrorCode, ResourceDefinition,
     ResourcesListResult, ServerCapabilities, ToolDefinition, ToolsCallParams, ToolsCallResult,
-    ToolsListResult, ToolsCapability,
+    ToolsCapability, ToolsListResult,
 };
 pub use server::{McpServer, SERVER_NAME, SERVER_VERSION};
 pub use transport::{channel, StdioServerTransport, StdioTransport, Transport};

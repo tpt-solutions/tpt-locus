@@ -20,13 +20,13 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::agent::AgentId;
-use crate::dag::TaskId;
 use crate::blackboard::vector::VectorIndex;
+use crate::dag::TaskId;
 
 pub mod context;
-pub mod vector;
 #[cfg(feature = "keystone")]
 pub mod keystone;
+pub mod vector;
 
 /// Stable id for a blackboard finding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -256,12 +256,7 @@ impl BlackboardStore {
             .iter()
             .filter(|f| f.acl.readers.permits(reader))
             .filter(|f| filter.task.is_none_or(|t| f.task == Some(t)))
-            .filter(|f| {
-                filter
-                    .kinds
-                    .as_ref()
-                    .is_none_or(|ks| ks.contains(&f.kind))
-            })
+            .filter(|f| filter.kinds.as_ref().is_none_or(|ks| ks.contains(&f.kind)))
             .cloned()
             .collect();
         out.sort_by_key(|f| std::cmp::Reverse(f.created_ms));
@@ -365,7 +360,11 @@ mod tests {
         rt.block_on(async {
             let id = bb.post(f).await.unwrap();
             assert!(bb.get(stranger, id).await.unwrap().is_none());
-            assert!(bb.read(stranger, &ReadFilter::default()).await.unwrap().is_empty());
+            assert!(bb
+                .read(stranger, &ReadFilter::default())
+                .await
+                .unwrap()
+                .is_empty());
             // Author can still see it.
             assert!(bb.get(author, id).await.unwrap().is_some());
         });
@@ -401,7 +400,13 @@ mod tests {
             bb.post(Finding::new(a, "question", "q1")).await.unwrap();
 
             let by_task = bb
-                .read(a, &ReadFilter { task: Some(t1), ..Default::default() })
+                .read(
+                    a,
+                    &ReadFilter {
+                        task: Some(t1),
+                        ..Default::default()
+                    },
+                )
                 .await
                 .unwrap();
             assert_eq!(by_task.len(), 1);
@@ -420,7 +425,13 @@ mod tests {
             assert_eq!(by_kind[0].kind, "question");
 
             let limited = bb
-                .read(a, &ReadFilter { limit: Some(1), ..Default::default() })
+                .read(
+                    a,
+                    &ReadFilter {
+                        limit: Some(1),
+                        ..Default::default()
+                    },
+                )
                 .await
                 .unwrap();
             assert_eq!(limited.len(), 1);
