@@ -17,6 +17,11 @@ async-nats.workspace = true
 futures = "0.3"
 locus-core = { path = "../locus-core" }
 uuid.workspace = true
+tonic.workspace = true
+prost.workspace = true
+
+[build-dependencies]
+tonic-build.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true }

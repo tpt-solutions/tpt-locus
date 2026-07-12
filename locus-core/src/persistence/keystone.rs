@@ -23,10 +23,11 @@ use tpt_keystone::storage::{
     objectstore::{LocalFsObjectStore, ObjectStore},
 };
 
-use super::{StateStore, TransitionRecord};
+use super::{audit, StateStore, TransitionRecord};
 use crate::agent::AgentId;
 
 const LOG_FILE: &str = "locus_agent_transitions.jsonl";
+const REPLAN_LOG_FILE: &str = "locus_replans.jsonl";
 
 /// Durable store backed by a local TPT Keystone `Database`.
 pub struct KeystoneStore {
@@ -36,6 +37,9 @@ pub struct KeystoneStore {
     db: Database,
     log_path: PathBuf,
     cache: Mutex<Vec<TransitionRecord>>,
+    // Separate log + cache for replanning audit events (Phase 4).
+    replan_log_path: PathBuf,
+    replan_cache: Mutex<Vec<crate::dag::replan::ReplanEvent>>,
 }
 
 impl KeystoneStore {
@@ -67,13 +71,52 @@ impl KeystoneStore {
         .context("open keystone database")?;
 
         let log_path = storage_dir.join(LOG_FILE);
+        let replan_log_path = storage_dir.join(REPLAN_LOG_FILE);
         let cache = Mutex::new(read_log(&log_path).unwrap_or_default());
+        let replan_cache = Mutex::new(
+            audit::replan_events_from_text(
+                &std::fs::read_to_string(&replan_log_path).unwrap_or_default(),
+            )
+            .unwrap_or_default(),
+        );
 
         Ok(Self {
             db,
             log_path,
             cache,
+            replan_log_path,
+            replan_cache,
         })
+    }
+}
+
+/// Keystone-backed [`audit::AuditSink`] that appends replan events as JSON
+/// lines in the Keystone storage directory, so the *why* behind every DAG
+/// change survives process restarts alongside the transition log.
+#[async_trait]
+impl audit::AuditSink for KeystoneStore {
+    async fn record_replan(&self, event: crate::dag::replan::ReplanEvent) -> anyhow::Result<()> {
+        let line = audit::replan_event_to_line(&event)?;
+        use std::io::Write;
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.replan_log_path)
+            .context("open replan log")?;
+        writeln!(file, "{line}").context("append replan event")?;
+        self.replan_cache.lock().unwrap().push(event);
+        Ok(())
+    }
+
+    async fn replans_for(&self, goal_id: &str) -> anyhow::Result<Vec<crate::dag::replan::ReplanEvent>> {
+        Ok(self
+            .replan_cache
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|e| e.goal_id == goal_id)
+            .cloned()
+            .collect())
     }
 }
 

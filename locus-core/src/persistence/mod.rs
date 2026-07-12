@@ -12,6 +12,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::agent::{AgentId, AgentState};
 
+/// Observability audit log for dynamic replanning (Phase 4).
+pub mod audit;
+
+#[cfg(feature = "keystone")]
+pub mod keystone;
+
+#[cfg(feature = "keystone")]
+pub use keystone::KeystoneStore;
+
 /// A single persisted lifecycle transition.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TransitionRecord {
@@ -59,12 +68,6 @@ pub trait StateStore: Send + Sync {
     /// Return all transitions recorded for an agent, oldest first.
     async fn transitions_for(&self, agent_id: AgentId) -> anyhow::Result<Vec<TransitionRecord>>;
 }
-
-#[cfg(feature = "keystone")]
-pub mod keystone;
-
-#[cfg(feature = "keystone")]
-pub use keystone::KeystoneStore;
 
 /// In-memory backend. Volatile: lost on process exit. Suitable for tests and
 /// the single-process demo where durability is not required.

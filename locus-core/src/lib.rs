@@ -6,6 +6,7 @@
 //! for lifecycle transitions.
 
 pub mod agent;
+pub mod blackboard;
 pub mod dag;
 pub mod error;
 pub mod persistence;

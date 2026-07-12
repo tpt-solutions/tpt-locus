@@ -48,6 +48,9 @@ fn decomposed_goal_runs_across_two_agents_to_completion() {
     for wave in &waves {
         // Every task in a wave is independent; run them concurrently.
         for (task, agent) in &wave.assignments {
+            if !registry.get(*agent).unwrap().state.is_available() {
+                registry.transition(*agent, AgentState::Idle).unwrap();
+            }
             registry.transition(*agent, AgentState::Thinking).unwrap();
             registry.transition(*agent, AgentState::ToolUsing).unwrap();
             // ... tool execution would happen here (Phase 6) ...
@@ -75,9 +78,9 @@ fn scheduler_falls_back_across_agents_when_one_is_busy() {
     // Two code-capable agents: the planner must spread independent tasks
     // across both rather than serializing on one.
     let mut dag = Dag::new();
-    let a = dag.add_task("task A", "code_exec");
-    let b = dag.add_task("task B", "code_exec");
-    let c = dag.add_task("task C", "code_exec");
+    dag.add_task("task A", "code_exec");
+    dag.add_task("task B", "code_exec");
+    dag.add_task("task C", "code_exec");
 
     let mut registry = AgentRegistry::new();
     let agent1 = registry.register(AgentInfo {
@@ -96,6 +99,10 @@ fn scheduler_falls_back_across_agents_when_one_is_busy() {
     // spread across the two available agents.
     assert_eq!(waves.len(), 1);
     let assigned: HashSet<AgentId> = waves[0].assignments.iter().map(|(_, ag)| *ag).collect();
-    assert_eq!(assigned.len(), 2, "independent tasks should use both agents");
+    assert_eq!(
+        assigned.len(),
+        2,
+        "independent tasks should use both agents"
+    );
     assert!(assigned.contains(&agent1) && assigned.contains(&agent2));
 }

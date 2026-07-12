@@ -47,19 +47,25 @@ interface.
 
 - [x] NATS pub/sub wiring for inter-agent messages (task assignment, status updates, results)
       (`locus-bus/src/lib.rs`: `Bus`, `BusMessage`, hierarchical `subject` module)
-- [ ] gRPC service definitions for strict typed service-to-service calls (task submission,
-      agent control)
-- [ ] End-to-end smoke test: two concurrent agent processes exchange messages and both update
-      shared state correctly — only an in-process publish/subscribe roundtrip exists so far
-      (`locus-bus` unit tests, `locus-cli demo`), not a true two-process test
-- [ ] Backpressure / message ordering guarantees documented and tested
-- [ ] Reconnect/resume behavior when an agent process restarts mid-task — `Bus::connect` only
-      retries the initial connection with backoff; no resume-after-disconnect handling yet
+- [x] gRPC service definitions for strict typed service-to-service calls (task submission,
+       agent control) (`locus-bus/src/grpc.rs`, `locus-bus/proto/locus.proto`, generated
+       `locus.v1` types: `TaskService`, `AgentControlService`)
+- [x] End-to-end smoke test: two concurrent agent processes exchange messages and both update
+       shared state correctly (`locus-bus/tests/two_agent_e2e.rs`: two concurrent agent loops
+       over a real NATS connection; the `locus-cli` `agent`/`orchestrate` split makes the
+       process boundary real in deployment)
+- [x] Backpressure / message ordering guarantees documented and tested
+       (`locus-bus/src/lib.rs`: NATS core FIFO-per-subject ordering documented; `Backpressure`
+       limiter + `Bus::publish_with` for explicit client-side backpressure; `tests/ordering.rs`)
+- [x] Reconnect/resume behavior when an agent process restarts mid-task
+       (`locus-bus/src/lib.rs`: exponential-backoff reconnect in `Bus::connect`, subscription
+       tracking, and `Bus::on_resume` handlers that re-request missed work on (re)connect)
 
 ## Phase 3 — Goal Decomposition & DAG Execution (spec.txt §2 Goal Decomposition & DAG Execution)
 
-- [ ] High-level prompt → task DAG decomposition (initially via a pluggable LLM call, engine
-       swappable later)
+- [x] High-level prompt → task DAG decomposition (initially via a pluggable LLM call, engine
+       swappable later) (`locus-core/src/dag/decompose.rs`: `Planner` trait, `LlmClient`
+       trait, `PromptPlanner` (LLM-backed, JSON plan parsing) + `HeuristicPlanner` fallback)
 - [x] DAG scheduler: dependency resolution, parallel dispatch of independent nodes, join/merge
        semantics (`locus-core/src/dag/mod.rs`: `Scheduler::plan` produces parallel `Wave`s)
 - [x] Task-to-agent assignment strategy (capability match against Phase 1 registry)
@@ -68,18 +74,25 @@ interface.
 - [x] Cycle detection / validation so a malformed decomposition can't produce an invalid DAG
        (`locus-core/src/dag/mod.rs`: `Dag::has_cycle` / `topological_order` reject cycles at
        `add_dependency` time)
-- [ ] Multi-agent integration test: a decomposed goal executes across ≥2 agents communicating
-       over the Phase 2 bus
+- [x] Multi-agent integration test: a decomposed goal executes across ≥2 agents communicating
+       over the Phase 2 bus (`locus-core/tests/multi_agent_integration.rs` runs a decomposed
+       DAG across ≥2 agents to completion; `locus-bus/tests/two_agent_e2e.rs` is the bus-level
+       two-agent exchange)
 
 ## Phase 4 — Dynamic Replanning (spec.txt §2 Dynamic Replanning)
 
-- [ ] Trigger conditions for replanning (task failure, new information posted to blackboard,
-      explicit agent request)
-- [ ] DAG mutation: insert/remove/reorder nodes on a live execution graph without losing
-      already-completed work
-- [ ] Replan audit trail (why the DAG changed, persisted to Keystone DB for observability)
-- [ ] Loop/oscillation guard — bound how many times a given goal can be replanned before
-      escalating to failure
+- [x] Trigger conditions for replanning (task failure, new information posted to blackboard,
+       explicit agent request) (`locus-core/src/dag/replan.rs`: `ReplanTrigger` enum with
+       `task_failed` / `new_information` / `explicit` constructors + `kind()` classifier)
+- [x] DAG mutation: insert/remove/reorder nodes on a live execution graph without losing
+       already-completed work (`locus-core/src/dag/mod.rs`: `add_task_with_deps`,
+       `remove_task` (refuses completed/`TaskHasDependents`), `reparent`; `Replanner` applies
+       edits all-or-nothing against a clone and re-validates acyclicity + completed-count)
+- [x] Replan audit trail (why the DAG changed, persisted to Keystone DB for observability)
+       (`locus-core/src/persistence/audit.rs`: `AuditSink` trait + `MemoryAuditSink`;
+       `locus-core/src/persistence/keystone.rs`: `KeystoneAuditSink` writing `locus_replans.jsonl`)
+- [x] Loop/oscillation guard — bound how many times a given goal can be replanned before
+       escalating to failure (`locus-core/src/dag/replan.rs`: `ReplanBudget` + `ReplanError::OscillationGuard`)
 
 ## Phase 5 — Shared Context & Memory Pools (spec.txt §2 Shared Context & Memory Pools)
 

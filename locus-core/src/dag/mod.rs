@@ -16,6 +16,9 @@ use uuid::Uuid;
 use crate::agent::registry::AgentRegistry;
 use crate::agent::AgentId;
 
+pub mod decompose;
+pub mod replan;
+
 /// Identifier for a node in a task DAG.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct TaskId(pub Uuid);
@@ -70,6 +73,10 @@ pub enum DagError {
     CycleDetected(TaskId, TaskId),
     #[error("cannot add dependency on unknown task '{0}'")]
     DanglingDependency(TaskId),
+    #[error("cannot remove task '{0}': its work is already completed")]
+    CompletedWorkRemoval(TaskId),
+    #[error("cannot remove task '{0}': other tasks still depend on it (reparent first)")]
+    TaskHasDependents(TaskId),
 }
 
 /// A directed acyclic graph of tasks.
@@ -124,6 +131,66 @@ impl Dag {
                 .dependencies
                 .retain(|&d| d != dep);
             return Err(DagError::CycleDetected(task, dep));
+        }
+        Ok(())
+    }
+
+    /// Insert a task with explicit dependencies in a single call. Convenience
+    /// wrapper around [`Dag::add_task`] + [`Dag::add_dependency`].
+    pub fn add_task_with_deps(
+        &mut self,
+        goal: impl Into<String>,
+        requires_capability: impl Into<String>,
+        deps: &[TaskId],
+    ) -> Result<TaskId, DagError> {
+        let id = self.add_task(goal, requires_capability);
+        for &d in deps {
+            self.add_dependency(id, d)?;
+        }
+        Ok(id)
+    }
+
+    /// Remove a task from a *live* DAG. Refused if the task is already
+    /// `Completed` (so a replanner can never destroy finished work) or if other
+    /// tasks still depend on it — callers must [`Dag::reparent`] those first.
+    pub fn remove_task(&mut self, id: TaskId) -> Result<(), DagError> {
+        if !self.nodes.contains_key(&id) {
+            return Err(DagError::UnknownTask(id));
+        }
+        if self.nodes[&id].status == TaskStatus::Completed {
+            return Err(DagError::CompletedWorkRemoval(id));
+        }
+        if self.nodes.values().any(|n| n.dependencies.contains(&id)) {
+            return Err(DagError::TaskHasDependents(id));
+        }
+        self.nodes.remove(&id);
+        Ok(())
+    }
+
+    /// Replace a task's dependency set, re-validating existence and acyclicity.
+    /// On failure the original dependencies are restored (all-or-nothing).
+    pub fn reparent(&mut self, id: TaskId, new_deps: &[TaskId]) -> Result<(), DagError> {
+        if !self.nodes.contains_key(&id) {
+            return Err(DagError::UnknownTask(id));
+        }
+        let old = std::mem::take(&mut self.nodes.get_mut(&id).unwrap().dependencies);
+        for &d in new_deps {
+            if !self.nodes.contains_key(&d) {
+                self.nodes.get_mut(&id).unwrap().dependencies = old;
+                return Err(DagError::DanglingDependency(d));
+            }
+            if d == id {
+                self.nodes.get_mut(&id).unwrap().dependencies = old;
+                return Err(DagError::CycleDetected(id, id));
+            }
+            self.nodes.get_mut(&id).unwrap().dependencies.push(d);
+        }
+        if self.has_cycle() {
+            self.nodes.get_mut(&id).unwrap().dependencies = old;
+            return Err(DagError::CycleDetected(
+                id,
+                *new_deps.first().unwrap_or(&id),
+            ));
         }
         Ok(())
     }
@@ -296,15 +363,33 @@ impl Scheduler {
         &self.dag
     }
 
+    /// Mutable access to the underlying DAG, so the orchestrator can replan
+    /// (Phase 4) and then re-run [`Scheduler::plan`].
+    pub fn dag_mut(&mut self) -> &mut Dag {
+        &mut self.dag
+    }
+
     /// Produce a static execution plan: a sequence of parallel waves. Each
-    /// wave assigns every currently-ready task to a distinct capable agent.
-    /// Tasks with no eligible agent are reported (rather than silently
-    /// dropped) so the orchestrator can replan (Phase 4).
+    /// wave assigns every currently-ready task to a capable agent. When there
+    /// are more ready tasks than agents, an agent is reused (running its tasks
+    /// sequentially) so planning always completes. Tasks with no eligible
+    /// agent are reported (rather than silently dropped) so the orchestrator
+    /// can replan (Phase 4).
     pub fn plan(&self, registry: &AgentRegistry) -> Result<Vec<Wave>, SchedulerError> {
         self.dag.topological_order()?;
         let mut waves: Vec<Wave> = Vec::new();
-        let mut completed: HashSet<TaskId> = HashSet::new();
-        let mut remaining: HashSet<TaskId> = self.dag.tasks().map(|n| n.id).collect();
+        let mut completed: HashSet<TaskId> = self
+            .dag
+            .tasks()
+            .filter(|n| n.status == TaskStatus::Completed)
+            .map(|n| n.id)
+            .collect();
+        let mut remaining: HashSet<TaskId> = self
+            .dag
+            .tasks()
+            .filter(|n| n.status != TaskStatus::Completed)
+            .map(|n| n.id)
+            .collect();
 
         while !remaining.is_empty() {
             let ready: Vec<TaskId> = remaining
