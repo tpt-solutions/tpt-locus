@@ -264,7 +264,7 @@ impl BlackboardStore {
             })
             .cloned()
             .collect();
-        out.sort_by(|a, b| b.created_ms.cmp(&a.created_ms));
+        out.sort_by_key(|f| std::cmp::Reverse(f.created_ms));
         if let Some(limit) = filter.limit {
             out.truncate(limit);
         }

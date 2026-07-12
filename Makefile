@@ -1,7 +1,10 @@
 # Local dev harness for TPT Locus.
-# Phase 13 will extend `dev` to spin up NATS + Keystone + N mock agents.
+# Spins up NATS and runs a real multi-agent goal over the bus (Phase 13):
+# `orchestrate` decomposes the goal, spawns one `agent` process per required
+# capability, assigns task waves, and reports live DAG state. `dashboard`
+# renders per-agent throughput/latency while a goal runs in another terminal.
 
-.PHONY: dev up down build test check fmt clippy demo keystone
+.PHONY: dev up down build test check fmt clippy demo keystone harness run-goal dashboard
 
 up:
 	docker compose up -d
@@ -30,8 +33,21 @@ check:
 demo: up
 	cargo run -p locus-cli -- demo
 
+# Run a real multi-agent goal over NATS (Phase 13). Requires `up` first.
+harness: up
+	cargo run -p locus-cli -- orchestrate "Research the topic. Summarize the findings. Write a report."
+
+# Run an arbitrary goal through the orchestrator.
+#   make run-goal GOAL="Research. Implement. Test."
+run-goal: up
+	cargo run -p locus-cli -- orchestrate "$(GOAL)"
+
+# Render the live "thought process" dashboard for 20s (Phase 8 / 13).
+dashboard: up
+	cargo run -p locus-cli -- dashboard --duration-secs 20
+
 keystone:
 	cargo build -p locus-core --features keystone
 
-# One command: broker up + build + end-to-end demo.
-dev: up demo
+# One command: broker up + real multi-agent goal execution.
+dev: harness

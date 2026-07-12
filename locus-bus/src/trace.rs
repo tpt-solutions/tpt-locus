@@ -122,7 +122,7 @@ impl FromStr for TraceParent {
 }
 
 fn is_hex(s: &str) -> bool {
-    s.len() % 2 == 0 && s.chars().all(|c| c.is_ascii_hexdigit())
+    s.len().is_multiple_of(2) && s.chars().all(|c| c.is_ascii_hexdigit())
 }
 
 fn hex32() -> String {

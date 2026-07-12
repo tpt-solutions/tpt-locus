@@ -5,11 +5,11 @@
 //! the goal-decomposition/DAG engine (Phase 3). It also serves as the local
 //! dev harness entrypoint for tracing (Phase 8) and goal submission (Phase 13).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use locus_bus::{subject, Bus, BusMessage, DEFAULT_NATS_URL};
 use locus_core::agent::{AgentId, AgentInfo, AgentRegistry, AgentState, RetryPolicy};
@@ -18,6 +18,8 @@ use locus_core::dag::decompose::{HeuristicPlanner, Planner};
 use locus_core::dag::{Dag, Scheduler};
 use locus_core::persistence::{MemoryStore, StateStore};
 use locus_core::tools::{register_builtins, ToolRegistry, ToolRequest};
+use tokio::process::Child;
+use tracing::instrument;
 use uuid::Uuid;
 
 #[derive(Parser)]
@@ -40,6 +42,38 @@ enum Command {
         /// NATS URL to connect to.
         #[arg(long, default_value = DEFAULT_NATS_URL)]
         nats: String,
+    },
+    /// Run a real agent process: connect to NATS, advertise capabilities, and
+    /// execute tasks assigned by an `orchestrate` process (Phase 13 / §2
+    /// Stateful Agent Lifecycles). The process boundary is real — `orchestrate`
+    /// spawns one of these per capability.
+    Agent {
+        /// Stable agent id (UUID). Supplied by the orchestrator.
+        #[arg(long)]
+        id: String,
+        /// Comma/space-separated capabilities this agent advertises.
+        #[arg(long, value_delimiter = ',')]
+        caps: Vec<String>,
+        /// NATS URL to connect to.
+        #[arg(long, default_value = DEFAULT_NATS_URL)]
+        nats: String,
+        /// Exit after handling this many tasks (0 = run until terminated).
+        #[arg(long, default_value_t = 0)]
+        max_tasks: usize,
+    },
+    /// Decompose a goal and drive it across real `agent` processes over NATS
+    /// (Phase 13: goal submission + live DAG-state inspection). Spawns one
+    /// agent subprocess per required capability, assigns task waves, and
+    /// reports progress as results stream back.
+    Orchestrate {
+        /// High-level goal prompt.
+        goal: String,
+        /// NATS URL to connect to.
+        #[arg(long, default_value = DEFAULT_NATS_URL)]
+        nats: String,
+        /// Overall deadline for the whole goal, in seconds.
+        #[arg(long, default_value_t = 60)]
+        timeout_secs: u64,
     },
     /// Submit and inspect goals / DAG state (Phase 13).
     Goal {
@@ -70,6 +104,17 @@ enum Command {
         /// Number of messages to capture before exiting.
         #[arg(long, default_value_t = 20)]
         limit: usize,
+    },
+    /// "Thought process" visibility: subscribe to every agent's status and
+    /// result streams for a window and print per-agent throughput, tool-call
+    /// latency, and current lifecycle state (Phase 8 dashboards/queries).
+    Dashboard {
+        /// NATS URL to connect to.
+        #[arg(long, default_value = DEFAULT_NATS_URL)]
+        nats: String,
+        /// Collection window, in seconds.
+        #[arg(long, default_value_t = 15)]
+        duration_secs: u64,
     },
 }
 
@@ -163,11 +208,26 @@ async fn main() -> Result<()> {
 
     match cli.command {
         Command::Demo { nats } => demo(nats).await,
+        Command::Agent {
+            id,
+            caps,
+            nats,
+            max_tasks,
+        } => run_agent(id, caps, nats, max_tasks).await,
+        Command::Orchestrate {
+            goal,
+            nats,
+            timeout_secs,
+        } => orchestrate(goal, nats, timeout_secs).await,
         Command::Goal { action } => goal(action).await,
         Command::Tools { action } => tools(action).await,
         Command::Blackboard { action } => blackboard(action).await,
         Command::Mcp => mcp_serve().await,
         Command::Trace { nats, subject, limit } => trace_tail(nats, subject, limit).await,
+        Command::Dashboard {
+            nats,
+            duration_secs,
+        } => dashboard(nats, duration_secs).await,
     }
 }
 
@@ -287,6 +347,268 @@ async fn demo(nats: String) -> Result<()> {
     Ok(())
 }
 
+/// A standalone agent process. Connects to NATS, advertises `caps`, and loops
+/// on its dedicated task subject. Each `TaskAssigned` drives the lifecycle
+/// FSM (Idle → Thinking → ToolUsing → Completed) and routes the work through
+/// the unified tool registry (Phase 6), echoing results back to the
+/// orchestrator over the agent's result subject.
+#[instrument(skip_all, fields(agent_id = %id))]
+async fn run_agent(id: String, caps: Vec<String>, nats: String, max_tasks: usize) -> Result<()> {
+    let agent_id = parse_agent_id(&id)?;
+    let caps: HashSet<String> = caps.into_iter().filter(|c| !c.trim().is_empty()).collect();
+    if caps.is_empty() {
+        anyhow::bail!("agent must advertise at least one --caps capability");
+    }
+
+    let bus = Bus::connect(&nats, 5).await?;
+
+    let mut registry = AgentRegistry::new();
+    registry.register(AgentInfo {
+        name: format!("agent-{agent_id}"),
+        capabilities: caps.clone(),
+        retry_policy: RetryPolicy::default(),
+    });
+
+    let mut tools = ToolRegistry::new();
+    register_builtins(&mut tools);
+
+    // Announce readiness so the orchestrator's handshake can proceed.
+    bus.publish(
+        &subject::status(agent_id),
+        &BusMessage::StatusUpdate {
+            agent_id,
+            state: AgentState::Idle,
+            detail: Some("ready".into()),
+            traceparent: None,
+        },
+    )
+    .await?;
+
+    let mut sub = bus.subscribe(&subject::task_assigned(agent_id)).await?;
+    println!("agent {agent_id} online (caps: {caps:?})");
+
+    let mut handled = 0usize;
+    while max_tasks == 0 || handled < max_tasks {
+        let assigned = match sub.next().await {
+            Some(Ok(BusMessage::TaskAssigned {
+                agent_id,
+                task_id,
+                goal,
+                ..
+            })) => (agent_id, task_id, goal),
+            Some(Ok(_)) => continue,
+            Some(Err(e)) => {
+                eprintln!("agent {agent_id} bus error: {e}");
+                continue;
+            }
+            None => break,
+        };
+
+        let (agent_id, task_id, goal) = assigned;
+        let cap = caps.iter().next().cloned().unwrap_or_default();
+        let tool = if tools.has(&cap) { cap } else { "echo".into() };
+
+        registry.transition(agent_id, AgentState::Thinking)?;
+        bus.publish(
+            &subject::status(agent_id),
+            &BusMessage::StatusUpdate {
+                agent_id,
+                state: AgentState::Thinking,
+                detail: Some(format!("task {task_id}")),
+                traceparent: None,
+            },
+        )
+        .await?;
+
+        registry.transition(agent_id, AgentState::ToolUsing)?;
+        let req = ToolRequest::new(
+            tool.clone(),
+            serde_json::json!({ "input": goal, "query": goal, "code": goal, "sql": goal }),
+        );
+        let result = tools.route(req).await;
+
+        registry.transition(agent_id, AgentState::Completed)?;
+        bus.publish(
+            &subject::results(agent_id),
+            &BusMessage::Result {
+                agent_id,
+                task_id: task_id.clone(),
+                payload: serde_json::json!({
+                    "tool": result.tool,
+                    "ok": result.ok,
+                    "output": result.output,
+                    "elapsed_ms": result.elapsed_ms,
+                }),
+                traceparent: None,
+            },
+        )
+        .await?;
+        bus.publish(
+            &subject::status(agent_id),
+            &BusMessage::StatusUpdate {
+                agent_id,
+                state: AgentState::Completed,
+                detail: Some(format!("task {task_id} done via {tool}")),
+                traceparent: None,
+            },
+        )
+        .await?;
+
+        registry.transition(agent_id, AgentState::Idle)?;
+        handled += 1;
+        println!("agent {agent_id} completed task {task_id} via {tool}");
+    }
+
+    println!("agent {agent_id} exiting");
+    Ok(())
+}
+
+/// Orchestrate a goal across real `agent` subprocesses over NATS.
+///
+/// Decomposition (Phase 3) → capability discovery (one agent process per
+/// required capability) → wave-by-wave assignment (Phase 2 bus) → live result
+/// collection → DAG-state inspection as the goal completes.
+#[instrument(skip_all, fields(goal = %goal))]
+async fn orchestrate(goal: String, nats: String, timeout_secs: u64) -> Result<()> {
+    let planner = HeuristicPlanner::default();
+    let dag = planner.decompose(&goal).await?;
+    println!("decomposed goal into {} tasks", dag.len());
+
+    // One agent process per distinct required capability.
+    let mut caps: Vec<String> = dag
+        .tasks()
+        .map(|n| n.requires_capability.clone())
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    caps.sort();
+
+    let exe = std::env::current_exe().context("cannot locate current executable")?;
+    let bus = Bus::connect(&nats, 5).await?;
+
+    // Temporary subscription to observe agent readiness handshakes.
+    let mut ready_sub = bus.subscribe("locus.agent.*.status").await?;
+    let mut children: Vec<Child> = Vec::new();
+    let mut roster: Vec<(AgentId, String)> = Vec::new();
+    for cap in &caps {
+        let id = AgentId::new();
+        roster.push((id, cap.clone()));
+        let child = tokio::process::Command::new(&exe)
+            .arg("agent")
+            .arg("--id")
+            .arg(id.to_string())
+            .arg("--caps")
+            .arg(cap)
+            .arg("--nats")
+            .arg(&nats)
+            .stdout(std::process::Stdio::inherit())
+            .stderr(std::process::Stdio::inherit())
+            .spawn()
+            .with_context(|| format!("failed to spawn agent subprocess for capability '{cap}'"))?;
+        children.push(child);
+    }
+
+    // Wait for every spawned agent to announce readiness (with a hard timeout so
+    // a misbehaving broker/agent can't hang the orchestrator forever).
+    let needed: HashSet<AgentId> = roster.iter().map(|(id, _)| *id).collect();
+    let mut ready: HashSet<AgentId> = HashSet::new();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(timeout_secs.max(10));
+    while ready != needed {
+        if tokio::time::Instant::now() >= deadline {
+            anyhow::bail!("timed out waiting for agents to come online");
+        }
+        match tokio::time::timeout(Duration::from_secs(2), ready_sub.next()).await {
+            Ok(Some(Ok(BusMessage::StatusUpdate {
+                agent_id,
+                state: AgentState::Idle,
+                ..
+            }))) if needed.contains(&agent_id) => {
+                ready.insert(agent_id);
+                println!("agent {agent_id} ready ({}/{} online)", ready.len(), needed.len());
+            }
+            _ => {}
+        }
+    }
+    drop(ready_sub);
+
+    // Now that agents are live, build the registry and plan execution waves.
+    let mut registry = AgentRegistry::new();
+    for (id, cap) in &roster {
+        registry.register(AgentInfo {
+            name: format!("agent-{id}"),
+            capabilities: HashSet::from([cap.clone()]),
+            retry_policy: RetryPolicy::default(),
+        });
+    }
+    let scheduler = Scheduler::new(dag.clone());
+    let waves = scheduler.plan(&registry)?;
+    println!("planned {} execution wave(s)", waves.len());
+
+    // Persistent listener for lifecycle visibility, plus result collection.
+    let mut status_sub = bus.subscribe("locus.agent.*.status").await?;
+    let mut result_sub = bus.subscribe("locus.agent.*.result").await?;
+    let _logger = tokio::spawn(async move {
+        while let Some(Ok(msg)) = status_sub.next().await {
+            if let BusMessage::StatusUpdate {
+                agent_id, state, ..
+            } = msg
+            {
+                tracing::info!(%agent_id, ?state, "agent lifecycle");
+            }
+        }
+    });
+
+    let mut dag_state = dag;
+    let overall_deadline = tokio::time::Instant::now() + Duration::from_secs(timeout_secs);
+    let mut received: HashSet<String> = HashSet::new();
+    for (i, wave) in waves.iter().enumerate() {
+        println!("--- wave {i} ---");
+        for (task_id, agent_id) in &wave.assignments {
+            let node = dag_state.node(*task_id).unwrap();
+            println!("  assign task {} ({}) -> agent {}", task_id, node.goal, agent_id);
+            bus.publish(
+                &subject::task_assigned(*agent_id),
+                &BusMessage::TaskAssigned {
+                    agent_id: *agent_id,
+                    task_id: task_id.to_string(),
+                    goal: node.goal.clone(),
+                    traceparent: None,
+                },
+            )
+            .await?;
+        }
+
+        let expected: HashSet<String> =
+            wave.assignments.iter().map(|(t, _)| t.to_string()).collect();
+        while !expected.is_subset(&received) {
+            if tokio::time::Instant::now() >= overall_deadline {
+                anyhow::bail!("goal timed out waiting for wave {i} results");
+            }
+            match tokio::time::timeout(Duration::from_secs(2), result_sub.next()).await {
+                Ok(Some(Ok(BusMessage::Result { task_id, payload, .. }))) => {
+                let task_id = task_id.clone();
+                received.insert(task_id.clone());
+                dag_state.set_status(parse_task(task_id.clone())?, locus_core::dag::TaskStatus::Completed);
+                println!("  task {task_id} returned: {payload}");
+                }
+                Ok(Some(Ok(_))) => {}
+                Ok(Some(Err(e))) => eprintln!("bus error: {e}"),
+                _ => {}
+            }
+        }
+    }
+
+    println!("goal complete: {} tasks across {} wave(s)", received.len(), waves.len());
+    // Live DAG-state inspection: print the final task graph state.
+    println!("final DAG state:");
+    print_dag(&dag_state);
+
+    for mut child in children {
+        let _ = child.start_kill();
+    }
+    Ok(())
+}
+
 async fn goal(action: GoalCmd) -> Result<()> {
     let planner = HeuristicPlanner::default();
     match action {
@@ -367,8 +689,92 @@ async fn trace_tail(nats: String, subject: String, limit: usize) -> Result<()> {
     Ok(())
 }
 
-fn parse_agent(s: Option<String>) -> Result<AgentId> {
-    match s {
+/// Collect agent activity for `duration_secs` and render a "thought process"
+/// summary: per-agent task throughput, tool-call latency, and lifecycle state.
+async fn dashboard(nats: String, duration_secs: u64) -> Result<()> {
+    let bus = Bus::connect(&nats, 5).await?;
+    let mut status_sub = bus.subscribe("locus.agent.*.status").await?;
+    let mut result_sub = bus.subscribe("locus.agent.*.result").await?;
+
+    #[derive(Default)]
+    struct Stats {
+        last_state: String,
+        tasks: u64,
+        tool_calls: u64,
+        latency_sum_ms: u64,
+        last_tool: String,
+    }
+
+    let mut stats: HashMap<AgentId, Stats> = HashMap::new();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(duration_secs);
+
+    println!("collecting agent telemetry for {duration_secs}s …");
+    loop {
+        if tokio::time::Instant::now() >= deadline {
+            break;
+        }
+        let sleep = tokio::time::sleep_until(deadline);
+        tokio::pin!(sleep);
+        tokio::select! {
+            _ = &mut sleep => break,
+            s = status_sub.next() => match s {
+                Some(Ok(BusMessage::StatusUpdate { agent_id, state, .. })) => {
+                    stats.entry(agent_id).or_default().last_state = state.name().to_string();
+                }
+                Some(Ok(_)) | Some(Err(_)) | None => {}
+            },
+            r = result_sub.next() => match r {
+                Some(Ok(BusMessage::Result { agent_id, payload, .. })) => {
+                    let e = stats.entry(agent_id).or_default();
+                    e.tasks += 1;
+                    e.tool_calls += 1;
+                    if let Some(ms) = payload.get("elapsed_ms").and_then(|v| v.as_u64()) {
+                        e.latency_sum_ms += ms;
+                    }
+                    if let Some(t) = payload.get("tool").and_then(|v| v.as_str()) {
+                        e.last_tool = t.to_string();
+                    }
+                }
+                Some(Ok(_)) | Some(Err(_)) | None => {}
+            },
+        }
+    }
+
+    println!("\n=== Agent dashboard ===");
+    if stats.is_empty() {
+        println!("(no agent activity observed in window)");
+    } else {
+        println!(
+            "{:<40} {:<12} {:<6} {:<10} {:<10} {}",
+            "AGENT", "STATE", "TASKS", "TOOLCALLS", "AVG_MS", "LAST_TOOL"
+        );
+        for (id, s) in stats {
+            let avg = if s.tool_calls > 0 {
+                s.latency_sum_ms / s.tool_calls
+            } else {
+                0
+            };
+            println!(
+                "{:<40} {:<12} {:<6} {:<10} {:<10} {}",
+                id.to_string(),
+                s.last_state,
+                s.tasks,
+                s.tool_calls,
+                avg,
+                s.last_tool
+            );
+        }
+    }
+    Ok(())
+}
+
+fn parse_agent_id(s: &str) -> Result<AgentId> {
+    Ok(AgentId(
+        Uuid::parse_str(s).map_err(|e| anyhow::anyhow!("invalid --id agent id: {e}"))?,
+    ))
+}
+
+fn parse_agent(s: Option<String>) -> Result<AgentId> {    match s {
         Some(v) => Ok(AgentId(
             Uuid::parse_str(&v).map_err(|e| anyhow::anyhow!("invalid agent id: {e}"))?,
         )),
