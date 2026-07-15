@@ -9,5 +9,6 @@ pub mod agent;
 pub mod dag;
 pub mod error;
 pub mod persistence;
+pub mod verify;
 
 pub use error::LocusError;

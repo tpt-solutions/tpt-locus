@@ -16,6 +16,9 @@ use uuid::Uuid;
 use crate::agent::registry::AgentRegistry;
 use crate::agent::AgentId;
 
+mod proof;
+pub use proof::{FailurePolicy, ProofBoundConfig, TaskKind};
+
 /// Identifier for a node in a task DAG.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct TaskId(pub Uuid);
@@ -59,6 +62,11 @@ pub struct TaskNode {
     /// Task ids that must complete before this one may run.
     pub dependencies: Vec<TaskId>,
     pub status: TaskStatus,
+    /// What kind of work this node represents (plain dispatch, or
+    /// compiler-in-the-loop verification). Defaults to `Plain` for backward
+    /// compatibility with existing serialized DAGs.
+    #[serde(default)]
+    pub kind: TaskKind,
 }
 
 /// Errors produced while building or validating a DAG.
@@ -89,6 +97,27 @@ impl Dag {
         goal: impl Into<String>,
         requires_capability: impl Into<String>,
     ) -> TaskId {
+        self.insert_node(goal, requires_capability, TaskKind::Plain)
+    }
+
+    /// Insert a compiler-in-the-loop task (without dependencies): its
+    /// completion is decided by [`crate::verify::execute_proof_bound_task`],
+    /// never by the LLM's own self-assessment. Returns its id.
+    pub fn add_proof_bound_task(
+        &mut self,
+        goal: impl Into<String>,
+        requires_capability: impl Into<String>,
+        config: ProofBoundConfig,
+    ) -> TaskId {
+        self.insert_node(goal, requires_capability, TaskKind::ProofBound(config))
+    }
+
+    fn insert_node(
+        &mut self,
+        goal: impl Into<String>,
+        requires_capability: impl Into<String>,
+        kind: TaskKind,
+    ) -> TaskId {
         let id = TaskId::new();
         self.nodes.insert(
             id,
@@ -98,6 +127,7 @@ impl Dag {
                 requires_capability: requires_capability.into(),
                 dependencies: Vec::new(),
                 status: TaskStatus::Pending,
+                kind,
             },
         );
         id

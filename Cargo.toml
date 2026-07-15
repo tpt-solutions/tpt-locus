@@ -27,6 +27,7 @@ uuid = { version = "1", features = ["v4", "serde"] }
 rand = "0.8"
 clap = { version = "4", features = ["derive"] }
 async-nats = "0.39"
+tempfile = "3"
 tpt-keystone = { path = "../tpt-keystone-db/tpt-keystone", version = "0.1.0" }
 
 [profile.release]
