@@ -15,8 +15,8 @@ version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0 WITH LLVM-exception"
 description = "TPT Locus — autonomous multi-agent orchestration framework"
-authors = ["TPT Locus Contributors"]
-repository = "https://github.com/PhillipC05/tpt-locus"
+authors = ["TPT Solutions"]
+repository = "https://github.com/tpt-solutions/tpt-locus"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
