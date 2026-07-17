@@ -18,3 +18,5 @@ locus-gateway/vendor/
 .env.local
 *.pem
 .kilo/kilo.jsonc
+.mimocode/.cron-lock
+__db_query.py
