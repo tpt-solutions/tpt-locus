@@ -1,0 +1,23 @@
+[package]
+name = "locus-augur"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "TPT Locus <-> TPT Augur integration: probability-of-success scoring for agent strategies"
+repository.workspace = true
+
+[dependencies]
+locus-core = { path = "../locus-core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+augur-locus = { path = "../../tpt-augur/integration/augur-locus", optional = true }
+
+[features]
+default = []
+# Enables the live Augur scoring backend (calls TPT Augur's probability-of-success
+# API). When off, only the deterministic heuristic fallback backend is available.
+augur = ["dep:augur-locus"]
+
+[dev-dependencies]
+tokio = { workspace = true }

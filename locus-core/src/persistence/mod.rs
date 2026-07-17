@@ -25,8 +25,25 @@ pub mod graph;
 #[cfg(feature = "keystone")]
 pub mod keystone;
 
+/// SQL-backed relational schema (Phase 10): agents/tasks/tool-calls issued
+/// through Keystone's real query engine instead of JSONL.
+#[cfg(feature = "keystone")]
+pub mod keystone_relational;
+
+/// Graph engine mapping over Keystone's real Plexus graph index (Phase 10).
+#[cfg(feature = "keystone")]
+pub mod keystone_graph;
+
+/// Small SQL-text helpers shared by the `keystone_*` modules.
+#[cfg(feature = "keystone")]
+pub(crate) mod keystone_sql;
+
 #[cfg(feature = "keystone")]
 pub use keystone::KeystoneStore;
+#[cfg(feature = "keystone")]
+pub use keystone_graph::KeystoneRelationshipGraph;
+#[cfg(feature = "keystone")]
+pub use keystone_relational::KeystoneRelationalStore;
 
 /// A single persisted lifecycle transition.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -12,7 +12,7 @@
 //! "which agents ran a tool like this", "what did this agent touch", and
 //! reachability/path queries for explainability.
 
-use crate::persistence::relational::RelationalStore;
+use crate::persistence::relational::RelationalRows;
 use std::collections::{HashMap, HashSet, VecDeque};
 
 /// The kind of a graph node.
@@ -83,8 +83,10 @@ pub struct RelationshipGraph {
 }
 
 impl RelationshipGraph {
-    /// Build the graph from a [`RelationalStore`].
-    pub fn from_relational(store: &RelationalStore) -> Self {
+    /// Build the graph from anything exposing the relational rows — the
+    /// default JSONL [`RelationalStore`](crate::persistence::relational::RelationalStore)
+    /// or the SQL/Keystone-backed store (feature `keystone`).
+    pub fn from_relational<S: RelationalRows + ?Sized>(store: &S) -> Self {
         let mut g = RelationshipGraph::default();
 
         for agent in store.agents() {
@@ -123,7 +125,10 @@ impl RelationshipGraph {
     pub fn add_edge(&mut self, from: Node, kind: EdgeKind, to: Node) {
         self.nodes.insert(from.clone());
         self.nodes.insert(to.clone());
-        self.out.entry(from.clone()).or_default().push((kind, to.clone()));
+        self.out
+            .entry(from.clone())
+            .or_default()
+            .push((kind, to.clone()));
         self.inc.entry(to).or_default().push((kind, from));
     }
 
@@ -147,7 +152,7 @@ impl RelationshipGraph {
             .get(node)
             .map(|es| {
                 es.iter()
-                    .filter(|(k, _)| kind.map_or(true, |want| *k == want))
+                    .filter(|(k, _)| kind.is_none_or(|want| *k == want))
                     .map(|(_, n)| n.clone())
                     .collect()
             })
@@ -160,7 +165,7 @@ impl RelationshipGraph {
             .get(node)
             .map(|es| {
                 es.iter()
-                    .filter(|(k, _)| kind.map_or(true, |want| *k == want))
+                    .filter(|(k, _)| kind.is_none_or(|want| *k == want))
                     .map(|(_, n)| n.clone())
                     .collect()
             })
@@ -269,17 +274,17 @@ mod tests {
         store.create_task("t1", "a1", "code", "Idle").unwrap();
         store.create_task("t2", "a1", "more code", "Idle").unwrap();
         store.create_task("t3", "a2", "research", "Idle").unwrap();
-        store.record_tool_call("c1", "t1", "a1", "code_exec", true).unwrap();
-        store.record_tool_call("c2", "t3", "a2", "web_search", true).unwrap();
+        store
+            .record_tool_call("c1", "t1", "a1", "code_exec", true)
+            .unwrap();
+        store
+            .record_tool_call("c2", "t3", "a2", "web_search", true)
+            .unwrap();
 
         let g = RelationshipGraph::from_relational(&store);
 
         // a1 executed t1 and t2.
-        let a1_tasks: Vec<String> = g
-            .tasks_for_agent("a1")
-            .into_iter()
-            .map(|n| n.id)
-            .collect();
+        let a1_tasks: Vec<String> = g.tasks_for_agent("a1").into_iter().map(|n| n.id).collect();
         assert!(a1_tasks.contains(&"t1".to_string()) && a1_tasks.contains(&"t2".to_string()));
 
         // code_exec was used by agent a1 only.
@@ -291,11 +296,7 @@ mod tests {
         assert_eq!(code_agents, vec!["a1".to_string()]);
 
         // Tools a1 touched: code_exec (via t1).
-        let a1_tools: Vec<String> = g
-            .tools_for_agent("a1")
-            .into_iter()
-            .map(|n| n.id)
-            .collect();
+        let a1_tools: Vec<String> = g.tools_for_agent("a1").into_iter().map(|n| n.id).collect();
         assert_eq!(a1_tools, vec!["code_exec".to_string()]);
 
         // Reachability path a1 -> code_exec.

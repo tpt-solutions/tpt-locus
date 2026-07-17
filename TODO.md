@@ -178,10 +178,13 @@ interface.
 
 - [x] Full relational schema for task/agent state (beyond the minimal Phase 1 persistence)
        (`locus-core/src/persistence/relational.rs`: agents/tasks/tool-calls as first-class
-       entities with foreign keys, hosted inside the Keystone storage dir)
+       entities with foreign keys, hosted inside the Keystone storage dir; hardened onto
+       Keystone's real SQL query engine in `keystone_relational.rs`'s `KeystoneRelationalStore`,
+       via shared helpers in `keystone_sql.rs`)
 - [x] Graph engine mapping: agents ↔ tasks ↔ tools relationship queries
        (`locus-core/src/persistence/graph.rs`: `RelationshipGraph` with semantic queries and
-       shortest-path explainability, built from the relational store)
+       shortest-path explainability, built from the relational store; hardened onto Keystone's
+       real Plexus graph index in `keystone_graph.rs`'s `KeystoneRelationshipGraph`)
 - [x] Vector engine tuning for episodic memory retrieval at scale (Phase 5 revisited under load)
        (`locus-core/src/blackboard/vector.rs`: `TunableVectorIndex` with configurable metric /
        normalization / top-k, load-tested for bounded, correct retrieval)
@@ -196,24 +199,45 @@ interface.
 ## Phase 11 — TPT Augur Integration (spec.txt §4)
 
 > Coordinate with `tpt-augur`'s own "TPT Locus Integration" phase in its TODO.md — this is the
-> Locus-side counterpart. Augur currently has no code beyond its spec, so this phase is blocked
-> until Augur reaches a working prototype; keep unchecked until then.
+> Locus-side counterpart. `tpt-augur` now ships a working `augur-locus` crate, so the live
+> `AugurBackend` (feature `augur`) is real: `locus-augur`'s `#[cfg(feature = "augur")]` tests call
+> Augur's `LocusAugurBridge` and pass. `locus-cli --features augur` exposes it via
+> `goal inspect/orchestrate --scorer augur`. The deterministic `HeuristicBackend` remains the
+> always-available fallback when Augur is unavailable.
 
-- [ ] Define the strategy-evaluation request Locus sends to Augur (candidate agent
-      strategies → probability-of-success query)
-- [ ] Client integration: Locus calls Augur's probability-of-success scoring API before
-      executing a strategy for complex decisions
-- [ ] Decision policy: how Locus uses the returned probability (threshold, ranking among
-      alternatives, fallback if Augur is unavailable)
-- [ ] End-to-end integration test once both projects have working builds
+- [x] Define the strategy-evaluation request Locus sends to Augur (candidate agent
+      strategies → probability-of-success query) (`locus-augur/src/lib.rs`: `StrategyCandidate`
+      mirrors Augur's `Strategy`; `StrategyScorer::features_for`/`candidates_for` build it from
+      task/agent context)
+- [x] Client integration: Locus calls Augur's probability-of-success scoring API before
+      executing a strategy for complex decisions (`locus-augur/src/lib.rs`: `AugurBackend`
+      (feature `augur`) wraps `augur_locus::LocusAugurBridge`; `HeuristicBackend` is the
+      always-available deterministic fallback)
+- [x] Decision policy: how Locus uses the returned probability (threshold, ranking among
+      alternatives, fallback if Augur is unavailable) (`locus-augur/src/lib.rs`: `DecisionPolicy`
+      with `FallbackMode` (`Heuristic`/`FirstAvailable`/`Reject`) for both below-threshold and
+      backend-error cases; `plan_with_augur` folds the ranked choice into DAG wave assignment)
+- [x] End-to-end integration test once both projects have working builds
+       (`locus-augur/tests/e2e.rs`: full strategy-selection-and-foldback flow against the
+       heuristic backend; `#[cfg(feature = "augur")]` tests in `locus-augur/src/lib.rs` call Augur's
+       live `LocusAugurBridge` and pass now that `tpt-augur`'s `augur-locus` crate exists)
 
 ## Phase 12 — TPT GPU Integration (spec.txt §4)
 
-- [ ] Route heavy compute tasks (local model inference, complex tool execution) from Locus to
-      `tpt-gpu`'s execution layers
-- [ ] Define the dispatch contract (what counts as "heavy," how results come back into the DAG)
-- [ ] Integration test: a Locus task dispatched to tpt-gpu and its result folded back into the
-      agent's context
+- [x] Route heavy compute tasks (local model inference, complex tool execution) from Locus to
+      `tpt-gpu`'s execution layers (`locus-gpu/src/lib.rs`: `GpuDispatcher::route`/
+      `route_and_fold`; `LocalGpuBackend` in-process simulator always available, `TptGpuBackend`
+      (feature `gpu`) shells out to a real `tpt-gpu` executable)
+- [x] Define the dispatch contract (what counts as "heavy," how results come back into the DAG)
+      (`locus-gpu/src/lib.rs`: `HeavyTask::is_heavy` — capability in `HEAVY_CAPABILITIES` or
+      `estimated_cost >= HEAVY_COST_THRESHOLD`; `GpuResult` folded back via
+      `GpuDispatcher::route_and_fold` as a `gpu_result` blackboard finding + DAG node marked
+      `Completed`)
+- [x] Integration test: a Locus task dispatched to tpt-gpu and its result folded back into the
+      agent's context (`locus-gpu/tests/tpt_gpu_integration.rs`, gated behind the `gpu` feature:
+      dispatches to a real `tpt-gpu` executable and verifies the DAG + blackboard foldback;
+      skips cleanly when no `tpt-gpu` binary is reachable, mirroring the Phase 7 MCP
+      third-party-interop harness)
 
 ## Phase 13 — Developer Tooling
 

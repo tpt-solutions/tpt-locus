@@ -11,13 +11,15 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
+use locus_augur::{DecisionPolicy, StrategyScorer};
 use locus_bus::{subject, Bus, BusMessage, DEFAULT_NATS_URL};
 use locus_core::agent::{AgentId, AgentInfo, AgentRegistry, AgentState, RetryPolicy};
 use locus_core::blackboard::{Blackboard, Finding, MemoryBlackboard, ReadFilter};
 use locus_core::dag::decompose::{HeuristicPlanner, Planner};
-use locus_core::dag::{Dag, Scheduler};
+use locus_core::dag::{Dag, Scheduler, Wave};
 use locus_core::persistence::{MemoryStore, StateStore};
 use locus_core::tools::{register_builtins, ToolRegistry, ToolRequest};
+use locus_gpu::{GpuDispatcher, HeavyTask};
 use tokio::process::Child;
 use tracing::instrument;
 use uuid::Uuid;
@@ -74,6 +76,11 @@ enum Command {
         /// Overall deadline for the whole goal, in seconds.
         #[arg(long, default_value_t = 60)]
         timeout_secs: u64,
+        /// Agent-selection strategy: `first` (capability match only) or
+        /// `heuristic` (rank capable agents by Augur-style probability-of-success
+        /// and pick the best; `augur` live backend needs `--features augur`).
+        #[arg(long, default_value = "first")]
+        scorer: String,
     },
     /// Submit and inspect goals / DAG state (Phase 13).
     Goal {
@@ -116,6 +123,43 @@ enum Command {
         #[arg(long, default_value_t = 15)]
         duration_secs: u64,
     },
+    /// Route heavy compute tasks to TPT GPU execution layers (Phase 12).
+    Gpu {
+        #[command(subcommand)]
+        action: GpuCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum GpuCmd {
+    /// Classify a task: is it heavy enough to offload to a GPU execution layer?
+    Classify {
+        /// Capability the task requires.
+        #[arg(long)]
+        capability: String,
+        /// Estimated compute cost in arbitrary units.
+        #[arg(long, default_value_t = 0.0)]
+        cost: f64,
+    },
+    /// Dispatch a heavy task to the configured GPU backend and print the result.
+    Dispatch {
+        /// Capability the task requires (e.g. `model_inference`).
+        #[arg(long)]
+        capability: String,
+        /// Task goal/prompt text.
+        #[arg(long)]
+        goal: String,
+        /// Estimated compute cost in arbitrary units.
+        #[arg(long, default_value_t = 1000.0)]
+        cost: f64,
+        /// Task parameters as a JSON object.
+        #[arg(long, default_value = "{}")]
+        payload: String,
+        /// Use the live `tpt-gpu` backend (requires `--features gpu` build of the
+        /// CLI); otherwise the in-process simulator is used.
+        #[arg(long)]
+        live: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -130,6 +174,11 @@ enum GoalCmd {
     Inspect {
         /// High-level goal prompt.
         goal: String,
+        /// Agent-selection strategy: `first` (capability match only) or
+        /// `heuristic` (rank capable agents by Augur-style probability-of-success
+        /// and pick the best; `augur` live backend needs `--features augur`).
+        #[arg(long, default_value = "first")]
+        scorer: String,
     },
 }
 
@@ -218,7 +267,8 @@ async fn main() -> Result<()> {
             goal,
             nats,
             timeout_secs,
-        } => orchestrate(goal, nats, timeout_secs).await,
+            scorer,
+        } => orchestrate(goal, nats, timeout_secs, scorer).await,
         Command::Goal { action } => goal(action).await,
         Command::Tools { action } => tools(action).await,
         Command::Blackboard { action } => blackboard(action).await,
@@ -232,6 +282,7 @@ async fn main() -> Result<()> {
             nats,
             duration_secs,
         } => dashboard(nats, duration_secs).await,
+        Command::Gpu { action } => gpu(action).await,
     }
 }
 
@@ -470,7 +521,7 @@ async fn run_agent(id: String, caps: Vec<String>, nats: String, max_tasks: usize
 /// required capability) → wave-by-wave assignment (Phase 2 bus) → live result
 /// collection → DAG-state inspection as the goal completes.
 #[instrument(skip_all, fields(goal = %goal))]
-async fn orchestrate(goal: String, nats: String, timeout_secs: u64) -> Result<()> {
+async fn orchestrate(goal: String, nats: String, timeout_secs: u64, scorer: String) -> Result<()> {
     let planner = HeuristicPlanner::default();
     let dag = planner.decompose(&goal).await?;
     println!("decomposed goal into {} tasks", dag.len());
@@ -545,9 +596,16 @@ async fn orchestrate(goal: String, nats: String, timeout_secs: u64) -> Result<()
             retry_policy: RetryPolicy::default(),
         });
     }
-    let scheduler = Scheduler::new(dag.clone());
-    let waves = scheduler.plan(&registry)?;
-    println!("planned {} execution wave(s)", waves.len());
+    // Assign tasks to agents. By default this is capability-match-only
+    // (Scheduler::plan). With `--scorer heuristic` (or `augur` under the `augur`
+    // feature build) the assignment is ranked by Augur-style probability of
+    // success before each wave (Phase 11), preferring the highest-scoring
+    // available agent.
+    let waves = plan_waves(&dag, &registry, &scorer)?;
+    println!(
+        "planned {} execution wave(s) via scorer '{scorer}'",
+        waves.len()
+    );
 
     // Persistent listener for lifecycle visibility, plus result collection.
     let mut status_sub = bus.subscribe("locus.agent.*.status").await?;
@@ -636,33 +694,88 @@ async fn goal(action: GoalCmd) -> Result<()> {
             let dag = planner.decompose(&goal).await?;
             print_dag(&dag);
         }
-        GoalCmd::Inspect { goal } => {
+        GoalCmd::Inspect { goal, scorer } => {
             let dag = planner.decompose(&goal).await?;
             // Seed a registry with the builtin capabilities so the scheduler can
-            // match tasks to agents.
+            // match tasks to agents. Register two agents per capability (with
+            // differing reliability) so the Augur-style ranking has something to
+            // discriminate between.
             let mut registry = AgentRegistry::new();
             for cap in ["web_search", "code_exec", "summarize", "review", "db_query"] {
-                registry.register(AgentInfo {
-                    name: format!("agent-{cap}"),
-                    capabilities: HashSet::from([cap.to_string()]),
-                    retry_policy: RetryPolicy::default(),
-                });
+                for variant in ["a", "b"] {
+                    registry.register(AgentInfo {
+                        name: format!("agent-{cap}-{variant}"),
+                        capabilities: HashSet::from([cap.to_string()]),
+                        retry_policy: RetryPolicy::default(),
+                    });
+                }
             }
-            let scheduler = Scheduler::new(dag);
-            let dag_ref = scheduler.dag();
-            let waves = scheduler.plan(&registry)?;
-            println!("execution waves: {}", waves.len());
+            let waves = plan_waves(&dag, &registry, &scorer)?;
+            println!("execution waves ({scorer}): {}", waves.len());
             for (i, wave) in waves.iter().enumerate() {
                 let goals: Vec<&str> = wave
                     .assignments
                     .iter()
-                    .filter_map(|(task_id, _)| dag_ref.node(*task_id).map(|n| n.goal.as_str()))
+                    .filter_map(|(task_id, _)| dag.node(*task_id).map(|n| n.goal.as_str()))
                     .collect();
                 println!("  wave {i}: {goals:?}");
+            }
+            if scorer != "first" {
+                // Show the per-task candidate ranking so the decision policy is
+                // observable (Phase 11: how Locus uses the returned probability).
+                let s = build_scorer(&scorer)?;
+                for node in dag.tasks() {
+                    let (_, ranked) = s.select(node, &registry, 0.3).unwrap_or((None, Vec::new()));
+                    if !ranked.is_empty() {
+                        let top = &ranked[0];
+                        println!(
+                            "  '{}' -> best agent {} (p={:.3}, {} candidates)",
+                            node.goal,
+                            top.agent,
+                            top.probability,
+                            ranked.len()
+                        );
+                    }
+                }
             }
         }
     }
     Ok(())
+}
+
+/// Build the Augur-style scorer selected by `--scorer`. `first` is treated as
+/// capability-match-only and uses the base scheduler; `heuristic` uses the
+/// deterministic fallback backend; `augur` requires the `augur` feature build of
+/// the CLI (forwards to TPT Augur's live probability-of-success API).
+fn build_scorer(scorer: &str) -> Result<StrategyScorer> {
+    match scorer {
+        "first" | "heuristic" => Ok(StrategyScorer::heuristic(DecisionPolicy::default())),
+        "augur" => {
+            #[cfg(feature = "augur")]
+            {
+                Ok(StrategyScorer::with_augur(20.0, DecisionPolicy::default()))
+            }
+            #[cfg(not(feature = "augur"))]
+            {
+                anyhow::bail!(
+                    "the 'augur' scorer requires building locus-cli with --features augur"
+                )
+            }
+        }
+        other => anyhow::bail!("unknown --scorer '{other}' (expected first|heuristic|augur)"),
+    }
+}
+
+/// Plan execution waves for `dag` against `registry`, using the requested
+/// scorer. `first` uses the base capability-match scheduler; anything else ranks
+/// capable agents by Augur-style probability of success (Phase 11).
+fn plan_waves(dag: &Dag, registry: &AgentRegistry, scorer: &str) -> Result<Vec<Wave>> {
+    if scorer == "first" {
+        let scheduler = Scheduler::new(dag.clone());
+        return Ok(scheduler.plan(registry)?);
+    }
+    let s = build_scorer(scorer)?;
+    Ok(locus_augur::plan_with_augur(dag, registry, &s, 0.3)?)
 }
 
 fn print_dag(dag: &Dag) {
@@ -784,6 +897,67 @@ async fn dashboard(nats: String, duration_secs: u64) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Route heavy compute tasks to TPT GPU execution layers (Phase 12).
+async fn gpu(action: GpuCmd) -> Result<()> {
+    match action {
+        GpuCmd::Classify { capability, cost } => {
+            let task = HeavyTask::from_node(
+                locus_core::dag::TaskId::new(),
+                "classify",
+                capability,
+                serde_json::Value::Null,
+                cost,
+            );
+            println!("is_heavy={}", task.is_heavy());
+        }
+        GpuCmd::Dispatch {
+            capability,
+            goal,
+            cost,
+            payload,
+            live,
+        } => {
+            let params: serde_json::Value = serde_json::from_str(&payload)
+                .map_err(|e| anyhow::anyhow!("invalid --payload JSON: {e}"))?;
+            let task = HeavyTask::from_node(
+                locus_core::dag::TaskId::new(),
+                goal.clone(),
+                capability.clone(),
+                params,
+                cost,
+            );
+            if !task.is_heavy() {
+                anyhow::bail!(
+                    "task is not heavy (capability {capability:?}, cost {cost}); not offloaded"
+                );
+            }
+            let dispatcher = build_gpu_dispatcher(live)?;
+            let result = dispatcher.route(&task)?;
+            println!("{}", serde_json::to_string_pretty(&result)?);
+        }
+    }
+    Ok(())
+}
+
+/// Build the GPU dispatcher. `live` selects the `tpt-gpu` backend, which
+/// requires the CLI to be built with `--features gpu`.
+fn build_gpu_dispatcher(live: bool) -> Result<GpuDispatcher> {
+    if live {
+        #[cfg(feature = "gpu")]
+        {
+            Ok(GpuDispatcher::new(std::sync::Arc::new(
+                locus_gpu::TptGpuBackend::from_env(),
+            )))
+        }
+        #[cfg(not(feature = "gpu"))]
+        {
+            anyhow::bail!("live tpt-gpu dispatch requires building locus-cli with --features gpu")
+        }
+    } else {
+        Ok(GpuDispatcher::local())
+    }
 }
 
 fn parse_agent_id(s: &str) -> Result<AgentId> {

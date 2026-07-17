@@ -303,6 +303,29 @@ impl RelationalStore {
     }
 }
 
+/// Common read surface over the agent/task/tool-call rows, implemented by
+/// both the default JSONL-backed [`RelationalStore`] and the SQL/Keystone-
+/// backed `KeystoneRelationalStore` (feature `keystone`), so graph-mapping
+/// code ([`crate::persistence::graph::RelationshipGraph`]) can build its view
+/// from either without caring which one is durable.
+pub trait RelationalRows {
+    fn agents(&self) -> Vec<AgentRow>;
+    fn tasks(&self) -> Vec<TaskRow>;
+    fn tool_calls(&self) -> Vec<ToolCallRow>;
+}
+
+impl RelationalRows for RelationalStore {
+    fn agents(&self) -> Vec<AgentRow> {
+        RelationalStore::agents(self)
+    }
+    fn tasks(&self) -> Vec<TaskRow> {
+        RelationalStore::tasks(self)
+    }
+    fn tool_calls(&self) -> Vec<ToolCallRow> {
+        RelationalStore::tool_calls(self)
+    }
+}
+
 fn load_collection<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<Vec<T>> {
     if !path.exists() {
         return Ok(Vec::new());
@@ -346,7 +369,9 @@ mod tests {
             .register_agent("a2", "coder", &["code_exec".into()])
             .unwrap();
         store.create_task("t1", "a1", "find facts", "Idle").unwrap();
-        store.create_task("t2", "a1", "summarize", "Thinking").unwrap();
+        store
+            .create_task("t2", "a1", "summarize", "Thinking")
+            .unwrap();
         store.create_task("t3", "a2", "run code", "Idle").unwrap();
 
         store

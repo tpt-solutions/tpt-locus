@@ -1,11 +1,12 @@
 //! Naive in-memory vector index for blackboard retrieval.
 //!
 //! Provides cosine-similarity ranking over finding embeddings so the orchestrator
-//! can pull the most relevant past interactions into an agent's context. The
-//! [`KeystoneBlackboard`] (feature `keystone`) persists findings to TPT
-//! Keystone and, once Keystone's Prism/vector engine is wired in (Phase 10),
-//! will delegate ranking there; until then it reuses this same index for
-//! in-process query.
+//! can pull the most relevant past interactions into an agent's context. This
+//! remains the default (dependency-free) index for `MemoryBlackboard`.
+//! `KeystoneBlackboard` (feature `keystone`) no longer uses it for ranking —
+//! Phase 10 wired its `query()` through Keystone's real Prism/HNSW vector
+//! engine (`Database::create_vector_index`/`vector_knn_query`, see
+//! `blackboard::keystone`) instead of this brute-force scan.
 
 use std::collections::HashMap;
 
@@ -286,7 +287,9 @@ mod tests {
     /// Tiny deterministic LCG so the "large" store is reproducible without a
     /// dependency on `rand` in this test.
     fn lcg(state: &mut u64) -> f32 {
-        *state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        *state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         ((*state >> 33) as f32 / u32::MAX as f32) - 0.5
     }
 

@@ -22,11 +22,20 @@ uuid.workspace = true
 locus-core = { path = "../locus-core" }
 locus-bus = { path = "../locus-bus" }
 locus-mcp = { path = "../locus-mcp" }
+locus-augur = { path = "../locus-augur" }
+locus-gpu = { path = "../locus-gpu" }
 
 [features]
 default = []
 # Enable OTLP trace export to a collector (Jaeger/Tempo) via `locus otel`/`--otel`.
 otel = ["dep:locus-otel"]
+# Enable the live TPT Augur probability-of-success backend in the `goal inspect`
+# / `orchestrate` scorers (forwards to locus-augur's `augur` feature). Without
+# this, only the deterministic heuristic scorer is available.
+augur = ["locus-augur/augur"]
+# Enable the live TPT GPU backend in `locus gpu dispatch --live` (forwards to
+# locus-gpu's `gpu` feature). Without this, only the in-process simulator runs.
+gpu = ["locus-gpu/gpu"]
 
 [dependencies.locus-otel]
 path = "../locus-otel"

@@ -73,7 +73,10 @@ async fn locus_client_interoperates_with_third_party_server() {
     let tools = client.list_tools().await.expect("list_tools");
     let names: Vec<&str> = tools.iter().map(|t| t.name.as_str()).collect();
     assert!(names.contains(&"add"), "expected `add` tool, got {names:?}");
-    assert!(names.contains(&"reverse"), "expected `reverse` tool, got {names:?}");
+    assert!(
+        names.contains(&"reverse"),
+        "expected `reverse` tool, got {names:?}"
+    );
 
     let added = client
         .call_tool("add", serde_json::json!({ "a": 2, "b": 3 }))
@@ -107,10 +110,8 @@ async fn third_party_client_interoperates_with_locus_server() {
 
     // The third-party client writes its JSON summary to this temp file (or
     // stderr if unset) so we can assert on the outcome deterministically.
-    let summary = std::env::temp_dir().join(format!(
-        "locus_mcp_interop_{}.json",
-        std::process::id()
-    ));
+    let summary =
+        std::env::temp_dir().join(format!("locus_mcp_interop_{}.json", std::process::id()));
     std::env::set_var("LOCUS_INTEROP_SUMMARY", &summary);
     let _ = std::fs::remove_file(&summary);
 
@@ -135,15 +136,18 @@ async fn third_party_client_interoperates_with_locus_server() {
 
     let text = std::fs::read_to_string(&summary)
         .expect("third-party client should have written a summary file");
-    let report: serde_json::Value = serde_json::from_str(text.trim())
-        .expect("summary should be valid JSON");
+    let report: serde_json::Value =
+        serde_json::from_str(text.trim()).expect("summary should be valid JSON");
     assert_eq!(
         report.get("ok").and_then(|v| v.as_bool()),
         Some(true),
         "third-party client reported failure: {report}"
     );
     assert!(
-        report.get("tools").map(|t| t.as_array().map(|a| !a.is_empty()).unwrap_or(false)).unwrap_or(false),
+        report
+            .get("tools")
+            .map(|t| t.as_array().map(|a| !a.is_empty()).unwrap_or(false))
+            .unwrap_or(false),
         "third-party client saw no tools: {report}"
     );
     // `echo` is a Locus builtin; the client prefers it when present.

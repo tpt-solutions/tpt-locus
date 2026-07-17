@@ -218,6 +218,55 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
+name = "augur-frontend"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "augur-ir"
+version = "0.1.0"
+dependencies = [
+ "augur-frontend",
+ "augur-std",
+ "serde",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "augur-locus"
+version = "0.1.0"
+dependencies = [
+ "augur-frontend",
+ "augur-ir",
+ "augur-runtime",
+ "locus-core",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "augur-runtime"
+version = "0.1.0"
+dependencies = [
+ "augur-frontend",
+ "augur-ir",
+ "augur-std",
+ "rand 0.8.6",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "augur-std"
+version = "0.1.0"
+dependencies = [
+ "rand 0.8.6",
+ "serde",
+ "thiserror 1.0.69",
+]
+
+[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2574,6 +2623,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "locus-augur"
+version = "0.1.0"
+dependencies = [
+ "augur-locus",
+ "locus-core",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+]
+
+[[package]]
 name = "locus-bus"
 version = "0.1.0"
 dependencies = [
@@ -2598,8 +2659,10 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "locus-augur",
  "locus-bus",
  "locus-core",
+ "locus-gpu",
  "locus-mcp",
  "locus-otel",
  "serde_json",
@@ -2624,6 +2687,17 @@ dependencies = [
  "tpt-keystone",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "locus-gpu"
+version = "0.1.0"
+dependencies = [
+ "locus-core",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
 ]
 
 [[package]]

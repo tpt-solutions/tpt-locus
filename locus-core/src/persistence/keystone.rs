@@ -6,12 +6,14 @@
 //! every lifecycle transition as a JSON-line entry within Keystone's storage
 //! directory, so transitions survive process restarts.
 //!
-//! Full relational/graph/vector schema mapping (Phase 10) is layered on top of
-//! this once the Keystone SQL execution surface is finalized; this module
-//! establishes the hard dependency and the persistence contract.
+//! Relational schema (Phase 10) is SQL issued through Keystone's real query
+//! engine (`keystone_relational::KeystoneRelationalStore`), and the agent ↔
+//! task ↔ tool graph (Phase 10) is indexed with Keystone's real Plexus graph
+//! engine (`keystone_graph::KeystoneRelationshipGraph`) — both layered on the
+//! same `Database` this module opens.
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -23,7 +25,8 @@ use tpt_keystone::storage::{
     objectstore::{LocalFsObjectStore, ObjectStore},
 };
 
-use super::relational::RelationalStore;
+use super::keystone_graph::KeystoneRelationshipGraph;
+use super::keystone_relational::KeystoneRelationalStore;
 use super::{audit, StateStore, TransitionRecord};
 use crate::agent::AgentId;
 
@@ -34,16 +37,22 @@ const REPLAN_LOG_FILE: &str = "locus_replans.jsonl";
 pub struct KeystoneStore {
     // Held open for the lifetime of the store so the Keystone instance stays
     // alive and its storage directory is authoritative for the transition log.
+    // `Arc` because the SQL executor (`execute_query`) and the graph engine
+    // both take/need a shared handle to the same `Database`.
     #[allow(dead_code)]
-    db: Database,
+    db: Arc<Database>,
     log_path: PathBuf,
     cache: Mutex<Vec<TransitionRecord>>,
     // Separate log + cache for replanning audit events (Phase 4).
     replan_log_path: PathBuf,
     replan_cache: Mutex<Vec<crate::dag::replan::ReplanEvent>>,
-    /// Relational schema (Phase 10) — agents/tasks/tool-calls as first-class
-    /// entities, living in the same durable storage directory.
-    relational: RelationalStore,
+    /// Relational schema (Phase 10) — agents/tasks/tool-calls issued as real
+    /// SQL through Keystone's query engine, living in the same durable
+    /// storage directory.
+    relational: KeystoneRelationalStore,
+    /// Graph engine mapping (Phase 10) — agent/task/tool relationship
+    /// queries answered by Keystone's real Plexus graph index.
+    graph: KeystoneRelationshipGraph,
 }
 
 impl KeystoneStore {
@@ -65,14 +74,16 @@ impl KeystoneStore {
             .try_acquire()
             .context("acquire keystone write lease")?;
         let lease: std::sync::Arc<LeaseHandle> = lease_mgr.handle();
-        let db = Database::open(
-            storage_dir,
-            store,
-            lease,
-            NodeRole::Writer,
-            UdfConfig::default(),
-        )
-        .context("open keystone database")?;
+        let db = Arc::new(
+            Database::open(
+                storage_dir,
+                store,
+                lease,
+                NodeRole::Writer,
+                UdfConfig::default(),
+            )
+            .context("open keystone database")?,
+        );
 
         let log_path = storage_dir.join(LOG_FILE);
         let replan_log_path = storage_dir.join(REPLAN_LOG_FILE);
@@ -84,8 +95,9 @@ impl KeystoneStore {
             .unwrap_or_default(),
         );
 
-        let relational = RelationalStore::open(storage_dir)
+        let relational = KeystoneRelationalStore::open(db.clone())
             .context("open relational schema in keystone storage dir")?;
+        let graph = KeystoneRelationshipGraph::new(db.clone());
 
         Ok(Self {
             db,
@@ -94,14 +106,22 @@ impl KeystoneStore {
             replan_log_path,
             replan_cache,
             relational,
+            graph,
         })
     }
 
     /// Borrow the relational schema living inside this Keystone store
-    /// (Phase 10). Agents/tasks/tool-calls written here are persisted in the
-    /// same durable storage directory as the transition and replan logs.
-    pub fn relational(&self) -> &RelationalStore {
+    /// (Phase 10). Agents/tasks/tool-calls written here go through
+    /// Keystone's real SQL executor and are persisted in the same durable
+    /// storage directory as the transition and replan logs.
+    pub fn relational(&self) -> &KeystoneRelationalStore {
         &self.relational
+    }
+
+    /// Borrow the agent/task/tool graph engine mapping (Phase 10), backed by
+    /// Keystone's real Plexus graph index over `relational()`'s edge table.
+    pub fn graph(&self) -> &KeystoneRelationshipGraph {
+        &self.graph
     }
 }
 
