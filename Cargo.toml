@@ -1,12 +1,12 @@
 [workspace]
 members = [
-    "locus-core",
-    "locus-bus",
-    "locus-mcp",
-    "locus-otel",
-    "locus-cli",
-    "locus-augur",
-    "locus-gpu",
+    "tpt-locus-core",
+    "tpt-locus-bus",
+    "tpt-locus-mcp",
+    "tpt-locus-otel",
+    "tpt-locus-cli",
+    "tpt-locus-augur",
+    "tpt-locus-gpu",
 ]
 resolver = "2"
 

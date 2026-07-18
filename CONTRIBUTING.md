@@ -21,8 +21,8 @@ conventions used across the TPT Locus workspace.
 
 ## Conventions
 
-- `locus-core` is transport-agnostic: no NATS/gRPC imports there. Messaging
-  lives in `locus-bus`; the user surface lives in `locus-cli` / `locus-gateway`.
+- `tpt-locus-core` is transport-agnostic: no NATS/gRPC imports there. Messaging
+  lives in `tpt-locus-bus`; the user surface lives in `tpt-locus-cli` / `locus-gateway`.
 - All agent state changes must pass through `AgentRegistry::transition`, which
   enforces the FSM. Do not mutate `AgentRecord.state` directly.
 - Persist durable facts through the `StateStore` trait, never ad-hoc files.

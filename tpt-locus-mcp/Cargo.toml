@@ -1,0 +1,31 @@
+[package]
+name = "tpt-locus-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "MCP (Model Context Protocol) client and server for TPT Locus (spec.txt §3 Agent Protocol)"
+authors.workspace = true
+repository.workspace = true
+readme = "../README.md"
+keywords = ["mcp", "agents", "tools", "protocol"]
+categories = ["asynchronous", "api-bindings"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+anyhow.workspace = true
+async-trait.workspace = true
+tracing.workspace = true
+tokio.workspace = true
+futures = "0.3"
+uuid.workspace = true
+tpt-locus-core = { path = "../tpt-locus-core", version = "0.1.0" }
+
+[dev-dependencies]
+tokio = { workspace = true }
+
+[features]
+default = []
+# Use the real TPT Keystone DB-backed tooling path in tests (Phase 10).
+keystone = ["tpt-locus-core/keystone"]

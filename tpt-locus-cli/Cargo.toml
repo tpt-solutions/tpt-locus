@@ -1,0 +1,46 @@
+[package]
+name = "tpt-locus-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "TPT Locus command-line client"
+authors.workspace = true
+repository.workspace = true
+readme = "../README.md"
+keywords = ["cli", "agents", "orchestration"]
+categories = ["command-line-utilities"]
+
+[[bin]]
+name = "locus"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tokio.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+tpt-locus-core = { path = "../tpt-locus-core", version = "0.1.0" }
+tpt-locus-bus = { path = "../tpt-locus-bus", version = "0.1.0" }
+tpt-locus-mcp = { path = "../tpt-locus-mcp", version = "0.1.0" }
+tpt-locus-augur = { path = "../tpt-locus-augur", version = "0.1.0" }
+tpt-locus-gpu = { path = "../tpt-locus-gpu", version = "0.1.0" }
+
+[features]
+default = []
+# Enable OTLP trace export to a collector (Jaeger/Tempo) via `locus otel`/`--otel`.
+otel = ["dep:tpt-locus-otel"]
+# Enable the live TPT Augur probability-of-success backend in the `goal inspect`
+# / `orchestrate` scorers (forwards to tpt-locus-augur's `augur` feature). Without
+# this, only the deterministic heuristic scorer is available.
+augur = ["tpt-locus-augur/augur"]
+# Enable the live TPT GPU backend in `locus gpu dispatch --live` (forwards to
+# tpt-locus-gpu's `gpu` feature). Without this, only the in-process simulator runs.
+gpu = ["tpt-locus-gpu/gpu"]
+
+[dependencies.tpt-locus-otel]
+path = "../tpt-locus-otel"
+version = "0.1.0"
+optional = true

@@ -8,7 +8,7 @@
 # For every item marked `[x]` in TODO.md, this script requires *evidence* in
 # the repository that the work was actually done. Evidence is any one of:
 #   1. a backtick-quoted relative path in the item text that exists as a file
-#      (e.g. "`locus-core/src/agent/state.rs`"), or
+#      (e.g. "`tpt-locus-core/src/agent/state.rs`"), or
 #   2. a source file whose name contains the derived slug, or
 #   3. a `TODO-EVIDENCE:<slug>` marker string anywhere in the tree, or
 #   4. a file `.todo-evidence/<slug>` committed to the repo.

@@ -7,7 +7,7 @@ section is the spec for Phase 9.
 
 ## 1. `locus` CLI
 
-Built from `locus-cli`. Global flag: `--otel <endpoint>` (OTLP export, requires
+Built from `tpt-locus-cli`. Global flag: `--otel <endpoint>` (OTLP export, requires
 the `otel` feature).
 
 | Subcommand | Purpose | Key flags |
@@ -26,7 +26,7 @@ the `otel` feature).
 
 ### `orchestrate` protocol (over NATS)
 `orchestrate` spawns one `agent` process per distinct task capability. It uses
-the `locus-bus` subject hierarchy:
+the `tpt-locus-bus` subject hierarchy:
 - `locus.agent.<id>.task` — orchestrator → agent: `BusMessage::TaskAssigned`
 - `locus.agent.<id>.status` — agent → orchestrator: `BusMessage::StatusUpdate`
   (lifecycle FSM transitions, carries W3C `traceparent`)
@@ -37,11 +37,11 @@ The orchestrator waits for each `agent` to publish an `Idle` `StatusUpdate`
 ("ready") before assigning waves, then advances wave-by-wave, marking tasks
 `Completed` as `Result`s arrive, and prints the final DAG state.
 
-## 2. MCP server (`locus-mcp`)
+## 2. MCP server (`tpt-locus-mcp`)
 
 Locus exposes its `ToolRegistry` (Phase 6) as an MCP server so off-the-shelf
 models/clients can call Locus tools. Transport: stdio via
-`locus-cli mcp` (or `locus_mcp::serve_stdio`).
+`tpt-locus-cli mcp` (or `locus_mcp::serve_stdio`).
 
 - `initialize` — capability/version handshake.
 - `tools/list` — returns Locus tools with name, description, JSON-Schema input.
@@ -61,4 +61,4 @@ Locus agents to consume third-party tools.
 - `WS /goals/{goal_id}/stream` — streaming status/trace events as the goal runs.
 - AuthN/AuthZ on all endpoints (Phase 9).
 - The gateway translates HTTP/WS into Locus core calls over gRPC
-  (`locus-bus` `TaskService` / `AgentControlService`).
+  (`tpt-locus-bus` `TaskService` / `AgentControlService`).

@@ -24,7 +24,7 @@ Work through each item before tagging `v1.0.0`.
 
 ## Packaging & distribution
 - [ ] Version bumped across the workspace (`[workspace.package] version`).
-- [ ] `locus-cli` release binaries built for target platforms.
+- [ ] `tpt-locus-cli` release binaries built for target platforms.
 - [ ] Docker image / compose for NATS + Keystone documented for operators.
 - [ ] Tag `v1.0.0`, draft GitHub release from `CHANGELOG.md`.
 - [ ] Announce / update sibling repo pointers (tpt-augur, tpt-gpu integration phases).

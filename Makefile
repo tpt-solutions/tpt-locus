@@ -31,23 +31,23 @@ check:
 	./scripts/check-todo-drift.sh
 
 demo: up
-	cargo run -p locus-cli -- demo
+	cargo run -p tpt-locus-cli -- demo
 
 # Run a real multi-agent goal over NATS (Phase 13). Requires `up` first.
 harness: up
-	cargo run -p locus-cli -- orchestrate "Research the topic. Summarize the findings. Write a report."
+	cargo run -p tpt-locus-cli -- orchestrate "Research the topic. Summarize the findings. Write a report."
 
 # Run an arbitrary goal through the orchestrator.
 #   make run-goal GOAL="Research. Implement. Test."
 run-goal: up
-	cargo run -p locus-cli -- orchestrate "$(GOAL)"
+	cargo run -p tpt-locus-cli -- orchestrate "$(GOAL)"
 
 # Render the live "thought process" dashboard for 20s (Phase 8 / 13).
 dashboard: up
-	cargo run -p locus-cli -- dashboard --duration-secs 20
+	cargo run -p tpt-locus-cli -- dashboard --duration-secs 20
 
 keystone:
-	cargo build -p locus-core --features keystone
+	cargo build -p tpt-locus-core --features keystone
 
 # --- Phase 9: Go API gateway --------------------------------------------
 

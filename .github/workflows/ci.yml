@@ -40,7 +40,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Build with keystone persistence
-        run: cargo check -p locus-core --features keystone
+        run: cargo check -p tpt-locus-core --features keystone
 
   go-gateway:
     name: Build & Test (Go gateway)

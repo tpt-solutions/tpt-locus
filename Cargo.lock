@@ -218,55 +218,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
-name = "augur-frontend"
-version = "0.1.0"
-dependencies = [
- "serde",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "augur-ir"
-version = "0.1.0"
-dependencies = [
- "augur-frontend",
- "augur-std",
- "serde",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "augur-locus"
-version = "0.1.0"
-dependencies = [
- "augur-frontend",
- "augur-ir",
- "augur-runtime",
- "locus-core",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "augur-runtime"
-version = "0.1.0"
-dependencies = [
- "augur-frontend",
- "augur-ir",
- "augur-std",
- "rand 0.8.6",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "augur-std"
-version = "0.1.0"
-dependencies = [
- "rand 0.8.6",
- "serde",
- "thiserror 1.0.69",
-]
-
-[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2623,113 +2574,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "locus-augur"
-version = "0.1.0"
-dependencies = [
- "augur-locus",
- "locus-core",
- "serde",
- "serde_json",
- "thiserror 2.0.18",
- "tokio",
-]
-
-[[package]]
-name = "locus-bus"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "async-nats",
- "futures",
- "locus-core",
- "opentelemetry 0.27.1",
- "prost 0.13.5",
- "serde",
- "serde_json",
- "tokio",
- "tonic 0.12.3",
- "tonic-build",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "locus-cli"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "locus-augur",
- "locus-bus",
- "locus-core",
- "locus-gpu",
- "locus-mcp",
- "locus-otel",
- "serde_json",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "uuid",
-]
-
-[[package]]
-name = "locus-core"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "async-trait",
- "rand 0.8.6",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.18",
- "tokio",
- "tpt-keystone",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "locus-gpu"
-version = "0.1.0"
-dependencies = [
- "locus-core",
- "serde",
- "serde_json",
- "thiserror 2.0.18",
- "tokio",
-]
-
-[[package]]
-name = "locus-mcp"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "async-trait",
- "futures",
- "locus-core",
- "serde",
- "serde_json",
- "thiserror 2.0.18",
- "tokio",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "locus-otel"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "opentelemetry 0.27.1",
- "opentelemetry-otlp 0.27.0",
- "opentelemetry_sdk 0.27.1",
- "tracing",
- "tracing-opentelemetry 0.28.0",
- "tracing-subscriber",
-]
-
-[[package]]
 name = "log"
 version = "0.4.33"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4596,6 +4440,51 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8df9b6e13f2d32c91b9bd719c00d1958837bc7dec474d94952798cc8e69eeec3"
 
 [[package]]
+name = "tpt-augur-frontend"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "tpt-augur-ir"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "tpt-augur-frontend",
+ "tpt-augur-std",
+]
+
+[[package]]
+name = "tpt-augur-locus"
+version = "0.1.0"
+dependencies = [
+ "thiserror 1.0.69",
+ "tpt-augur-frontend",
+ "tpt-augur-ir",
+ "tpt-augur-runtime",
+ "tpt-locus-core",
+]
+
+[[package]]
+name = "tpt-augur-runtime"
+version = "0.1.0"
+dependencies = [
+ "rand 0.8.6",
+ "tpt-augur-frontend",
+ "tpt-augur-ir",
+ "tpt-augur-std",
+]
+
+[[package]]
+name = "tpt-augur-std"
+version = "0.1.0"
+dependencies = [
+ "rand 0.8.6",
+ "serde",
+]
+
+[[package]]
 name = "tpt-keystone"
 version = "0.1.0"
 dependencies = [
@@ -4630,6 +4519,113 @@ dependencies = [
  "tracing-subscriber",
  "wasmtime",
  "wgpu",
+]
+
+[[package]]
+name = "tpt-locus-augur"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+ "tpt-augur-locus",
+ "tpt-locus-core",
+]
+
+[[package]]
+name = "tpt-locus-bus"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-nats",
+ "futures",
+ "opentelemetry 0.27.1",
+ "prost 0.13.5",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tonic 0.12.3",
+ "tonic-build",
+ "tpt-locus-core",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "tpt-locus-cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "serde_json",
+ "tokio",
+ "tpt-locus-augur",
+ "tpt-locus-bus",
+ "tpt-locus-core",
+ "tpt-locus-gpu",
+ "tpt-locus-mcp",
+ "tpt-locus-otel",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+]
+
+[[package]]
+name = "tpt-locus-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "rand 0.8.6",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.18",
+ "tokio",
+ "tpt-keystone",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "tpt-locus-gpu"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+ "tpt-locus-core",
+]
+
+[[package]]
+name = "tpt-locus-mcp"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "futures",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+ "tpt-locus-core",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "tpt-locus-otel"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "opentelemetry 0.27.1",
+ "opentelemetry-otlp 0.27.0",
+ "opentelemetry_sdk 0.27.1",
+ "tracing",
+ "tracing-opentelemetry 0.28.0",
+ "tracing-subscriber",
 ]
 
 [[package]]

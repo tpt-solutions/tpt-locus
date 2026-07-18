@@ -10,8 +10,8 @@ harness described here before quoting them in a release.
 | Metric | Definition | Where measured |
 | :--- | :--- | :--- |
 | Agent throughput | tasks completed / second across all agents | `orchestrate` run + `dashboard` |
-| DAG scheduling latency | time for `Scheduler::plan` to produce waves | `locus-core` unit/integration test |
-| Messaging bus latency | publish→subscribe round-trip over NATS | `locus-bus` test / `trace` CLI |
+| DAG scheduling latency | time for `Scheduler::plan` to produce waves | `tpt-locus-core` unit/integration test |
+| Messaging bus latency | publish→subscribe round-trip over NATS | `tpt-locus-bus` test / `trace` CLI |
 | Tool-call latency | per-tool `elapsed_ms` reported on `Result` | `dashboard` (per agent) |
 
 ## How to measure
@@ -19,7 +19,7 @@ harness described here before quoting them in a release.
 ### Bus latency (NATS)
 ```bash
 docker compose up -d                       # start NATS
-cargo run -p locus-cli -- trace --subject "locus.agent.>" --limit 200
+cargo run -p tpt-locus-cli -- trace --subject "locus.agent.>" --limit 200
 ```
 Publish/subscribe timestamps on `BusMessage` give the round-trip; on localhost
 NATS this is typically sub-millisecond to low-single-digit ms depending on
@@ -28,9 +28,9 @@ payload size and JetStream (this deploy uses core NATS, no persistence).
 ### DAG scheduling latency
 `Scheduler::plan` is pure CPU over an in-memory registry:
 ```bash
-cargo test -p locus-core -- --bench 0 scheduler            # once benches land
+cargo test -p tpt-locus-core -- --bench 0 scheduler            # once benches land
 # or time the existing test:
-cargo test -p locus-core scheduler_waves_respect_capabilities -- --nocapture
+cargo test -p tpt-locus-core scheduler_waves_respect_capabilities -- --nocapture
 ```
 For goals with tens to low-hundreds of tasks, planning is microseconds–low-ms.
 

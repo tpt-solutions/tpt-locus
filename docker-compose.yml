@@ -1,5 +1,5 @@
 # Local dev harness for TPT Locus (spec.txt §3 Messaging Bus).
-# Brings up the NATS broker used by locus-bus. Keystone DB and mock agents
+# Brings up the NATS broker used by tpt-locus-bus. Keystone DB and mock agents
 # are added in later phases; `make dev` (see README) will orchestrate all.
 services:
   nats:

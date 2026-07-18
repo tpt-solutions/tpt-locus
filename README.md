@@ -12,9 +12,9 @@ phased implementation checklist.
 
 | Layer | Technology | Crate / Module |
 | :--- | :--- | :--- |
-| Core runtime | Rust (Tokio async) | `locus-core` |
-| Messaging bus | NATS pub/sub (+ gRPC later) | `locus-bus` |
-| State & memory | **TPT Keystone DB** (hard dependency) | `locus-core` + `keystone` feature |
+| Core runtime | Rust (Tokio async) | `tpt-locus-core` |
+| Messaging bus | NATS pub/sub (+ gRPC later) | `tpt-locus-bus` |
+| State & memory | **TPT Keystone DB** (hard dependency) | `tpt-locus-core` + `keystone` feature |
 | Agent protocol | MCP | Phase 7 |
 | Observability | OpenTelemetry | Phase 8 |
 | API gateway | Go | `locus-gateway` (Phase 9) |
@@ -33,13 +33,13 @@ phased implementation checklist.
 
 ## Current status
 
-Phases 0–8 are implemented and tested, plus the `locus-cli` developer tooling
+Phases 0–8 are implemented and tested, plus the `tpt-locus-cli` developer tooling
 (Phase 13) and project documentation/benchmarks (Phase 14). See `TODO.md` for
 the live checklist — checked items are enforced by CI to correspond to real
 code ([`scripts/check-todo-drift.sh`](scripts/check-todo-drift.sh)).
 
 Implemented so far:
-- Rust workspace (`locus-core`, `locus-bus`, `locus-cli`, `locus-mcp`, `locus-otel`).
+- Rust workspace (`tpt-locus-core`, `tpt-locus-bus`, `tpt-locus-cli`, `tpt-locus-mcp`, `tpt-locus-otel`).
 - Agent lifecycle FSM: `Idle → Thinking → ToolUsing → Blocked → Completed/Failed`
   with exhaustive transition checks and unit tests.
 - Retry policy with exponential backoff + dead-letter escape hatch.
@@ -54,9 +54,9 @@ Implemented so far:
 - Shared blackboard (Keystone-backed) with vector retrieval, context budgeting, and
   access control; unified tool registry with timeout + fallback routing.
 - MCP client and server (stdio), with conformance tests.
-- **Real multi-agent runtime**: `locus-cli orchestrate <goal>` decomposes a goal,
+- **Real multi-agent runtime**: `tpt-locus-cli orchestrate <goal>` decomposes a goal,
   spawns one `agent` process per required capability, assigns task waves over NATS,
-  and prints live DAG state; `locus-cli dashboard` renders per-agent throughput and
+  and prints live DAG state; `tpt-locus-cli dashboard` renders per-agent throughput and
   tool-call latency.
 - Local dev harness (`make harness` / `make run-goal` / `make dashboard`) and example
   workflows under [`examples/`](examples/).
@@ -70,7 +70,7 @@ docker compose up -d
 # 2. Run a real multi-agent goal end-to-end (spawns agent processes over NATS)
 make harness
 #    equivalent to:
-#    cargo run -p locus-cli -- orchestrate "Research the topic. Summarize the findings. Write a report."
+#    cargo run -p tpt-locus-cli -- orchestrate "Research the topic. Summarize the findings. Write a report."
 
 # 3. Run the test suite
 cargo test --workspace
@@ -85,7 +85,7 @@ make dashboard
 ### Keystone-backed persistence
 
 ```bash
-cargo build -p locus-core --features keystone
+cargo build -p tpt-locus-core --features keystone
 ```
 
 This wires the real `tpt-keystone` crate (a path dependency in `../tpt-keystone-db`)
@@ -94,11 +94,11 @@ and persists lifecycle transitions durably to Keystone's storage directory.
 ## Repository layout
 
 ```
-locus-core/   DAG engine + agent lifecycle FSM + persistence
-locus-bus/    NATS/gRPC messaging
-locus-cli/    command-line client (demo, agent, orchestrate, goal, tools, blackboard, mcp, trace, dashboard)
-locus-mcp/    MCP client + server
-locus-otel/   OpenTelemetry init (OTLP export)
+tpt-locus-core/   DAG engine + agent lifecycle FSM + persistence
+tpt-locus-bus/    NATS/gRPC messaging
+tpt-locus-cli/    command-line client (demo, agent, orchestrate, goal, tools, blackboard, mcp, trace, dashboard)
+tpt-locus-mcp/    MCP client + server
+tpt-locus-otel/   OpenTelemetry init (OTLP export)
 locus-gateway/  Go API gateway (Phase 9)
 scripts/      CI helpers (TODO drift check)
 examples/     runnable multi-agent workflow recipes
