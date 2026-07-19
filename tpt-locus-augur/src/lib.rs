@@ -17,9 +17,9 @@
 //! * [`StrategyScorer`] / [`plan_with_augur`] — rank candidate agents for a
 //!   task and fold the choice back into the DAG scheduler's wave assignment.
 
+use serde::{Deserialize, Serialize};
 use tpt_locus_core::agent::{AgentId, AgentRegistry};
 use tpt_locus_core::dag::{Dag, TaskId, Wave};
-use serde::{Deserialize, Serialize};
 
 /// A candidate Locus agent strategy to be scored, expressed in Locus-native
 /// terms (a mirror of Augur's `Strategy` so the scoring layer is usable without
@@ -402,9 +402,9 @@ fn chosen_prefer_unused(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
     use tpt_locus_core::agent::{AgentInfo, RetryPolicy};
     use tpt_locus_core::dag::{Dag, TaskStatus};
-    use std::collections::HashSet;
 
     #[test]
     fn logistic_bounds() {

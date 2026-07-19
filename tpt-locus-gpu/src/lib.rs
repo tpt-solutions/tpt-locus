@@ -19,10 +19,10 @@
 //!   agent's context (shared blackboard) and the DAG node state by
 //!   [`GpuDispatcher::route_and_fold`].
 
-use tpt_locus_core::blackboard::{Blackboard, Finding};
-use tpt_locus_core::dag::{Dag, TaskId, TaskStatus};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+use tpt_locus_core::blackboard::{Blackboard, Finding};
+use tpt_locus_core::dag::{Dag, TaskId, TaskStatus};
 
 /// Capabilities that are candidates for GPU offload. A task whose
 /// `requires_capability` is one of these is treated as heavy by default.
@@ -284,7 +284,13 @@ mod tests {
         let bb = tpt_locus_core::blackboard::MemoryBlackboard::new();
 
         let result = dispatcher
-            .route_and_fold(&task, id, tpt_locus_core::agent::AgentId::new(), &bb, &mut dag)
+            .route_and_fold(
+                &task,
+                id,
+                tpt_locus_core::agent::AgentId::new(),
+                &bb,
+                &mut dag,
+            )
             .await
             .unwrap();
         let result = result.expect("heavy task must be offloaded");
@@ -293,10 +299,12 @@ mod tests {
         assert_eq!(dag.node(id).unwrap().status, TaskStatus::Completed);
 
         // The result is observable on the blackboard, scoped to the task.
-        use tpt_locus_core::blackboard::ReadFilter;
         use std::collections::HashSet;
-        let mut filter = ReadFilter::default();
-        filter.kinds = Some(HashSet::from(["gpu_result".to_string()]));
+        use tpt_locus_core::blackboard::ReadFilter;
+        let filter = ReadFilter {
+            kinds: Some(HashSet::from(["gpu_result".to_string()])),
+            ..Default::default()
+        };
         let findings = bb
             .read(tpt_locus_core::agent::AgentId::new(), &filter)
             .await
@@ -313,7 +321,13 @@ mod tests {
         let task = HeavyTask::from_node(id, "search", "web_search", serde_json::json!({}), 1.0);
         let bb = tpt_locus_core::blackboard::MemoryBlackboard::new();
         let result = dispatcher
-            .route_and_fold(&task, id, tpt_locus_core::agent::AgentId::new(), &bb, &mut dag)
+            .route_and_fold(
+                &task,
+                id,
+                tpt_locus_core::agent::AgentId::new(),
+                &bb,
+                &mut dag,
+            )
             .await
             .unwrap();
         assert!(result.is_none());

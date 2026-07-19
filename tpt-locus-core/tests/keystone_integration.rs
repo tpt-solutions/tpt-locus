@@ -15,6 +15,7 @@
 
 #![cfg(feature = "keystone")]
 
+use tempfile::TempDir;
 use tpt_locus_core::agent::{AgentId, AgentState};
 use tpt_locus_core::blackboard::keystone::KeystoneBlackboard;
 use tpt_locus_core::blackboard::Blackboard;
@@ -25,7 +26,6 @@ use tpt_locus_core::persistence::graph::RelationshipGraph;
 use tpt_locus_core::persistence::keystone::KeystoneStore;
 use tpt_locus_core::persistence::relational::{AgentRow, RelationalStore, TaskRow};
 use tpt_locus_core::persistence::{StateStore, TransitionRecord};
-use tempfile::TempDir;
 
 fn sample_event(goal_id: &str, seq: u32) -> ReplanEvent {
     ReplanEvent {

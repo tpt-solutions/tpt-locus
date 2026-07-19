@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
+use tokio::process::Child;
 use tpt_locus_augur::{DecisionPolicy, StrategyScorer};
 use tpt_locus_bus::{subject, Bus, BusMessage, DEFAULT_NATS_URL};
 use tpt_locus_core::agent::{AgentId, AgentInfo, AgentRegistry, AgentState, RetryPolicy};
@@ -20,7 +21,6 @@ use tpt_locus_core::dag::{Dag, Scheduler, Wave};
 use tpt_locus_core::persistence::{MemoryStore, StateStore};
 use tpt_locus_core::tools::{register_builtins, ToolRegistry, ToolRequest};
 use tpt_locus_gpu::{GpuDispatcher, HeavyTask};
-use tokio::process::Child;
 use tracing::instrument;
 use uuid::Uuid;
 
@@ -953,7 +953,9 @@ fn build_gpu_dispatcher(live: bool) -> Result<GpuDispatcher> {
         }
         #[cfg(not(feature = "gpu"))]
         {
-            anyhow::bail!("live tpt-gpu dispatch requires building tpt-locus-cli with --features gpu")
+            anyhow::bail!(
+                "live tpt-gpu dispatch requires building tpt-locus-cli with --features gpu"
+            )
         }
     } else {
         Ok(GpuDispatcher::local())

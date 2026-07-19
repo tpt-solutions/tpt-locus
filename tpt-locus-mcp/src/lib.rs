@@ -27,8 +27,8 @@ pub use server::{McpServer, SERVER_NAME, SERVER_VERSION};
 pub use transport::{channel, StdioServerTransport, StdioTransport, Transport};
 
 use anyhow::Result;
-use tpt_locus_core::tools::ToolRegistry;
 use std::sync::Arc;
+use tpt_locus_core::tools::ToolRegistry;
 
 /// Convenience: serve a [`ToolRegistry`] over the process's stdio as an MCP
 /// server. Blocks until the transport closes. Used by `locus mcp serve`.

@@ -7,10 +7,10 @@
 //! is called.
 
 use anyhow::Result;
-use tpt_locus_core::tools::{ToolRegistry, ToolRequest};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use tokio::sync::Notify;
+use tpt_locus_core::tools::{ToolRegistry, ToolRequest};
 use tracing::{debug, info, warn};
 
 use crate::protocol::*;

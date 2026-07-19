@@ -15,10 +15,10 @@ use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use tpt_locus_core::agent::RetryPolicy;
-use tpt_locus_core::agent::{AgentId, AgentInfo, AgentRegistry, AgentState as CoreAgentState};
 use tokio::sync::Mutex;
 use tonic::{transport::Server, Request, Response, Status};
+use tpt_locus_core::agent::RetryPolicy;
+use tpt_locus_core::agent::{AgentId, AgentInfo, AgentRegistry, AgentState as CoreAgentState};
 use uuid::Uuid;
 
 use crate::{subject, Bus, BusMessage};

@@ -7,11 +7,11 @@
 //! always-available [`HeuristicBackend`] so the decision policy, ranking, and
 //! fold-back into the blackboard/DAG are fully verified in-tree.
 
+use std::collections::HashSet;
 use tpt_locus_augur::{DecisionPolicy, FallbackMode, StrategyScorer};
 use tpt_locus_core::agent::{AgentId, AgentInfo, AgentRegistry, RetryPolicy};
 use tpt_locus_core::blackboard::{Blackboard, Finding, MemoryBlackboard, ReadFilter};
 use tpt_locus_core::dag::Dag;
-use std::collections::HashSet;
 
 #[tokio::test]
 async fn end_to_end_strategy_selection_and_foldback() {
@@ -45,7 +45,7 @@ async fn end_to_end_strategy_selection_and_foldback() {
         let node = dag.node(task).unwrap().clone();
         let (agent, ranked) = scorer.select(&node, &reg, 0.3).unwrap();
         let agent = agent.expect("a capable agent must be selected");
-        assert!(ranked.len() >= 1);
+        assert!(!ranked.is_empty());
         // Probabilities must be a valid posterior in [0, 1] and descending.
         for w in ranked.windows(2) {
             assert!(w[0].probability >= w[1].probability);
@@ -70,8 +70,10 @@ async fn end_to_end_strategy_selection_and_foldback() {
     assert_eq!(chosen[1].1, coder);
 
     // The fold-back findings are observable on the blackboard.
-    let mut filter = ReadFilter::default();
-    filter.kinds = Some(HashSet::from(["strategy_choice".to_string()]));
+    let filter = ReadFilter {
+        kinds: Some(HashSet::from(["strategy_choice".to_string()])),
+        ..Default::default()
+    };
     let findings = bb.read(AgentId::new(), &filter).await.unwrap();
     assert_eq!(findings.len(), 2);
 }

@@ -8,9 +8,9 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
+use tokio::sync::Mutex;
 use tpt_locus_bus::{subject, Bus, BusMessage, DEFAULT_NATS_URL};
 use tpt_locus_core::agent::{AgentId, AgentState};
-use tokio::sync::Mutex;
 
 async fn run_agent(bus: Bus, id: AgentId, done: Arc<Mutex<HashSet<String>>>) {
     let mut sub = bus.subscribe(&subject::task_assigned(id)).await.unwrap();

@@ -34,7 +34,7 @@ async-nats = "0.39"
 tonic = "0.12"
 tonic-build = "0.12"
 prost = "0.13"
-tpt-keystone = { path = "../tpt-keystone-db/tpt-keystone", version = "0.1.0" }
+tpt-keystone = { git = "https://github.com/tpt-solutions/tpt-keystone-db", version = "0.1.0" }
 
 [profile.release]
 opt-level = 3

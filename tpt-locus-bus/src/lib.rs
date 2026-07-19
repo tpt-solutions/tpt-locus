@@ -26,12 +26,12 @@ use anyhow::Result;
 use async_nats::connection::State as ConnectionState;
 use async_nats::Client;
 use futures::StreamExt;
-use tpt_locus_core::agent::AgentId;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{Mutex, Semaphore};
+use tpt_locus_core::agent::AgentId;
 
 pub mod grpc;
 pub mod trace;

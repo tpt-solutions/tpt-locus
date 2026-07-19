@@ -8,11 +8,11 @@
 
 #![cfg(feature = "gpu")]
 
+use std::collections::HashSet;
 use tpt_locus_core::agent::AgentId;
 use tpt_locus_core::blackboard::{Blackboard, MemoryBlackboard, ReadFilter};
 use tpt_locus_core::dag::{Dag, TaskStatus};
 use tpt_locus_gpu::{GpuDispatcher, GpuError, HeavyTask, TptGpuBackend};
-use std::collections::HashSet;
 
 #[tokio::test]
 async fn dispatch_to_live_tpt_gpu_and_fold_back() {

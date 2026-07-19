@@ -2,8 +2,8 @@
 //! semantics (spec.txt §3 Agent Protocol, "Conformance tests against the
 //! published MCP spec").
 
-use tpt_locus_mcp::protocol::*;
 use serde_json::json;
+use tpt_locus_mcp::protocol::*;
 
 #[test]
 fn envelope_is_jsonrpc_2_0() {

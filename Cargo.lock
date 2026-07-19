@@ -4440,53 +4440,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8df9b6e13f2d32c91b9bd719c00d1958837bc7dec474d94952798cc8e69eeec3"
 
 [[package]]
-name = "tpt-augur-frontend"
-version = "0.1.0"
-dependencies = [
- "serde",
-]
-
-[[package]]
-name = "tpt-augur-ir"
-version = "0.1.0"
-dependencies = [
- "serde",
- "tpt-augur-frontend",
- "tpt-augur-std",
-]
-
-[[package]]
-name = "tpt-augur-locus"
-version = "0.1.0"
-dependencies = [
- "thiserror 1.0.69",
- "tpt-augur-frontend",
- "tpt-augur-ir",
- "tpt-augur-runtime",
- "tpt-locus-core",
-]
-
-[[package]]
-name = "tpt-augur-runtime"
-version = "0.1.0"
-dependencies = [
- "rand 0.8.6",
- "tpt-augur-frontend",
- "tpt-augur-ir",
- "tpt-augur-std",
-]
-
-[[package]]
-name = "tpt-augur-std"
-version = "0.1.0"
-dependencies = [
- "rand 0.8.6",
- "serde",
-]
-
-[[package]]
 name = "tpt-keystone"
 version = "0.1.0"
+source = "git+https://github.com/tpt-solutions/tpt-keystone-db#cb402c49c8dc3f4448f200dbca1a54fb00248f23"
 dependencies = [
  "anyhow",
  "aws-config",
@@ -4529,7 +4485,6 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.18",
  "tokio",
- "tpt-augur-locus",
  "tpt-locus-core",
 ]
 

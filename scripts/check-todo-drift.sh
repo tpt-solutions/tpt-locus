@@ -85,8 +85,9 @@ flush() {
   fi
 }
 
+item_re='^[[:space:]]*-[[:space:]]*\[[ x]\][[:space:]]'
 while IFS= read -r line; do
-  if [[ "$line" =~ ^[[:space:]]*-[[:space:]]*\[[ x]\][[:space:]] ]]; then
+  if [[ "$line" =~ $item_re ]]; then
     flush
     item="$line"
   elif [[ "$line" =~ ^[[:space:]]+ ]] && [ -n "$item" ]; then
